@@ -1,0 +1,47 @@
+<Window x:Class="NeuroDocs.Vistas.ModoPruebaWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Modo de prueba" Width="560" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" Icon="/Assets/NeuroDocs.ico"
+        FontFamily="{StaticResource FuenteApp}" FontSize="13.5"
+        Background="{StaticResource FondoVentanaBrush}" Foreground="{StaticResource TextoPrincipalBrush}">
+    <Window.Resources>
+        <Style x:Key="OpcionStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="16,12"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
+    <StackPanel>
+        <Border Background="{StaticResource PruebaFondoBrush}" Padding="22,14">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource IconoStyle}" Text="&#xE9D9;" FontSize="18" Margin="0,0,12,0"
+                           Foreground="{StaticResource PruebaTextoBrush}"/>
+                <TextBlock Text="Entrar en modo de prueba" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource PruebaTextoBrush}"/>
+            </StackPanel>
+        </Border>
+        <StackPanel Margin="22,18,22,6">
+            <TextBlock TextWrapping="Wrap" Margin="0,0,0,6"
+                       Text="Nada de lo que hagas se guardará: ni pacientes, ni órdenes, ni documentos, ni cambios de Configuración. Al salir se borra todo."/>
+            <TextBlock TextWrapping="Wrap" Margin="0,0,0,16" Style="{StaticResource TextoSecundarioStyle}"
+                       Text="«Sugerir con IA» sigue funcionando y consume tu cuota de Gemini como siempre."/>
+
+            <Button Style="{StaticResource OpcionStyle}" Click="CopiaButton_Click">
+                <StackPanel>
+                    <TextBlock Text="Con una copia de mis pacientes" FontWeight="SemiBold"/>
+                    <TextBlock Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap"
+                               Text="Para probar con casos reales. Los documentos se leen, pero nunca se modifican."/>
+                </StackPanel>
+            </Button>
+            <Button Style="{StaticResource OpcionStyle}" Click="FicticiosButton_Click">
+                <StackPanel>
+                    <TextBlock Text="Con pacientes ficticios" FontWeight="SemiBold"/>
+                    <TextBlock Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap"
+                               Text="Para mostrar la app a otra persona sin exponer datos reales."/>
+                </StackPanel>
+            </Button>
+        </StackPanel>
+        <Button Content="Cancelar" IsCancel="True" HorizontalAlignment="Right" Margin="22,0,22,20"/>
+    </StackPanel>
+</Window>

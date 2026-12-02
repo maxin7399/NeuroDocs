@@ -75,6 +75,9 @@ public partial class SelectorArchivo : UserControl
 
     public void Limpiar() => Ruta = null;
 
+    /// <summary>Carga un archivo sin pasar por el diálogo (p. ej. desde el expediente del paciente).</summary>
+    public void Establecer(string ruta) => Ruta = ruta;
+
     private void ActualizarVista()
     {
         bool hayArchivo = _ruta is not null;

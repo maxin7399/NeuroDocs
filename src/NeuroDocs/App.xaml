@@ -232,6 +232,117 @@
                 </Setter>
             </Style>
 
+            <!-- ───── Menú lateral de módulos (Pacientes, Plan, Informe…): ícono en Tag, nombre en Content ───── -->
+            <Style x:Key="ModuloLateralStyle" TargetType="RadioButton">
+                <Setter Property="Foreground" Value="{StaticResource BarraTextoSuaveBrush}"/>
+                <Setter Property="FontSize" Value="11.5"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Margin" Value="0,0,0,6"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="Fondo" Background="Transparent" CornerRadius="14" Padding="4,9" Width="90"
+                                    BorderBrush="Transparent" BorderThickness="1">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock x:Name="Icono" Text="{TemplateBinding Tag}" FontFamily="{StaticResource FuenteIconos}"
+                                               FontSize="19" HorizontalAlignment="Center" Margin="0,0,0,5"/>
+                                    <ContentPresenter HorizontalAlignment="Center" TextBlock.TextAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Fondo" Property="Background" Value="{StaticResource BarraHoverBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Fondo" Property="Background" Value="{StaticResource BarraTextoBrush}"/>
+                                    <Setter TargetName="Icono" Property="Foreground" Value="{StaticResource AcentoBrush}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextoPrincipalBrush}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource BarraTextoBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Botón del menú lateral (Configuración): mismo aspecto que un módulo, sin quedar marcado -->
+            <Style x:Key="BotonLateralStyle" TargetType="Button">
+                <Setter Property="Foreground" Value="{StaticResource BarraTextoSuaveBrush}"/>
+                <Setter Property="FontSize" Value="11.5"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Fondo" Background="Transparent" CornerRadius="14" Padding="4,9" Width="90"
+                                    BorderBrush="Transparent" BorderThickness="1">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="{TemplateBinding Tag}" FontFamily="{StaticResource FuenteIconos}"
+                                               FontSize="19" HorizontalAlignment="Center" Margin="0,0,0,5"/>
+                                    <ContentPresenter HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Fondo" Property="Background" Value="{StaticResource BarraHoverBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource BarraTextoBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- ───── Pestañas de una tarjeta (ficha del paciente): píldoras sobre fondo claro ───── -->
+            <Style x:Key="PestanaStyle" TargetType="RadioButton">
+                <Setter Property="Foreground" Value="{StaticResource TextoSecundarioBrush}"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Margin" Value="0,0,6,0"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="Fondo" Background="Transparent" BorderBrush="{StaticResource BordeTarjetaBrush}" BorderThickness="1"
+                                    CornerRadius="{Binding ActualHeight, RelativeSource={RelativeSource Self}, Converter={StaticResource RadioPildora}}"
+                                    Padding="14,5">
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Fondo" Property="Background" Value="{StaticResource FondoHoverBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Fondo" Property="Background" Value="{StaticResource AcentoSuaveBrush}"/>
+                                    <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource AcentoBrush}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextoPrincipalBrush}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Fondo" Property="BorderBrush" Value="{StaticResource AcentoBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Etiqueta pequeña tipo píldora (Paciente nuevo, Ya registrado, Virtual, Exento…) -->
+            <Style x:Key="EtiquetaStyle" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource FondoBotonBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource BordeTarjetaBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Padding" Value="8,1"/>
+                <Setter Property="Margin" Value="0,0,6,0"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="CornerRadius" Value="9"/>
+            </Style>
+
             <!-- ───── Casilla (implícita): cuadro redondeado morado con check ───── -->
             <Style TargetType="CheckBox">
                 <Setter Property="Foreground" Value="{StaticResource TextoPrincipalBrush}"/>

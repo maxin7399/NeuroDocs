@@ -24,11 +24,47 @@ public sealed record OrdenGuardada(
 public sealed class RegistroOrdenes(BaseDatos baseDatos)
 {
     /// <param name="mes">Mes al que corresponde (día 1). Si es nulo, en la orden de cobro se propone según la fecha de expedición.</param>
+    /// <summary>Lo que pasaría al registrar la orden (nueva, ya registrada o repetida), sin guardar nada.</summary>
+    public ResultadoOrden Verificar(long? pacienteId, DatosOrden orden, DateOnly? mes)
+    {
+        if (orden.NumeroOrden is not { } numero)
+            return new ResultadoOrden(EstadoOrden.Registrada, null, "");
+
+        string? claveMes = MesDe(orden, mes) is { } m ? MesDeOrden.Clave(m) : null;
+        using var c = baseDatos.Abrir();
+        var previa = Previa(c, null, numero);
+        return Evaluar(previa, pacienteId, claveMes, numero) ?? new ResultadoOrden(EstadoOrden.Registrada, null, "");
+    }
+
+    private static DateOnly? MesDe(DatosOrden orden, DateOnly? mes) =>
+        mes ?? (orden.Tipo == TipoOrden.OrdenCobro && orden.FechaOrden is { } fecha ? MesDeOrden.Proponer(fecha) : null);
+
+    private static (long Id, long PacienteId, string? Mes, string Nombre) Previa(System.Data.IDbConnection c, System.Data.IDbTransaction? tx, string numero) =>
+        c.QueryFirstOrDefault<(long Id, long PacienteId, string? Mes, string Nombre)>("""
+            SELECT o.id, o.paciente_id, o.mes, p.nombre
+            FROM ordenes o JOIN pacientes p ON p.id = o.paciente_id
+            WHERE o.numero = @numero;
+            """, new { numero }, tx);
+
+    /// <summary>Null si el número no se ha usado.</summary>
+    private static ResultadoOrden? Evaluar((long Id, long PacienteId, string? Mes, string Nombre) previa,
+                                          long? pacienteId, string? claveMes, string numero)
+    {
+        if (previa.Id == 0) return null;
+        if (previa.PacienteId == pacienteId && previa.Mes == claveMes)
+            return new ResultadoOrden(EstadoOrden.YaRegistrada, previa.Id, $"La orden {numero} ya estaba registrada.");
+
+        string cuando = previa.Mes is { } mesPrevio ? $"en {MesLegible(mesPrevio)}" : "antes";
+        string quien = previa.PacienteId == pacienteId ? "este mismo paciente" : previa.Nombre;
+        return new ResultadoOrden(EstadoOrden.Repetida, previa.Id,
+            $"Orden repetida: la orden {numero} ya se usó {cuando} para {quien}. Esa atención no se paga.");
+    }
+
     /// <param name="documentoId">El PDF de la orden ya copiado al expediente (ver <see cref="RegistroDocumentos"/>).</param>
     public ResultadoOrden Registrar(long pacienteId, DatosOrden orden, DateOnly? mes, AutorCambio autor, long? documentoId = null)
     {
         string tipo = orden.Tipo == TipoOrden.OrdenCobro ? "COBRO" : "CUPS";
-        mes ??= orden.Tipo == TipoOrden.OrdenCobro && orden.FechaOrden is { } fecha ? MesDeOrden.Proponer(fecha) : null;
+        mes = MesDe(orden, mes);
         string? claveMes = mes is { } m ? MesDeOrden.Clave(m) : null;
 
         using var c = baseDatos.Abrir();
@@ -36,22 +72,8 @@ public sealed class RegistroOrdenes(BaseDatos baseDatos)
 
         if (orden.NumeroOrden is { } numero)
         {
-            var previa = c.QueryFirstOrDefault<(long Id, long PacienteId, string? Mes, string Nombre)>("""
-                SELECT o.id, o.paciente_id, o.mes, p.nombre
-                FROM ordenes o JOIN pacientes p ON p.id = o.paciente_id
-                WHERE o.numero = @numero;
-                """, new { numero }, tx);
-
-            if (previa.Id != 0)
-            {
-                if (previa.PacienteId == pacienteId && previa.Mes == claveMes)
-                    return new ResultadoOrden(EstadoOrden.YaRegistrada, previa.Id, $"La orden {numero} ya estaba registrada.");
-
-                string cuando = previa.Mes is { } mesPrevio ? $"en {MesLegible(mesPrevio)}" : "antes";
-                string quien = previa.PacienteId == pacienteId ? "este mismo paciente" : previa.Nombre;
-                return new ResultadoOrden(EstadoOrden.Repetida, previa.Id,
-                    $"Orden repetida: la orden {numero} ya se usó {cuando} para {quien}. Esa atención no se paga.");
-            }
+            if (Evaluar(Previa(c, tx, numero), pacienteId, claveMes, numero) is { } existente)
+                return existente;
         }
         else
         {

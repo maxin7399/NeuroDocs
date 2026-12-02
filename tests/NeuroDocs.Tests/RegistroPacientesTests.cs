@@ -249,6 +249,36 @@ public class RegistroPacientesTests : IDisposable
         Assert.Equal(EstadoOrden.YaRegistrada, _ordenes.Registrar(id, cups, null, AutorCambio.Usuario).Estado);
     }
 
+    [Fact]
+    public void Simular_NoGuardaNada()
+    {
+        var nuevo = _pacientes.Sincronizar(Ecc(), OrdenCobro(), AutorCambio.Usuario, simular: true);
+        Assert.True(nuevo.Nuevo);
+        Assert.Null(nuevo.Paciente);
+        Assert.Empty(_pacientes.Todos());
+
+        long id = _pacientes.Sincronizar(Ecc(), null, AutorCambio.Usuario).Paciente!.Id;
+        var simulado = _pacientes.Sincronizar(Ecc(edad: "49 años", telefonos: "3000000000"), null, AutorCambio.Usuario, simular: true);
+
+        Assert.Single(simulado.Diferencias);
+        Assert.Contains("Teléfonos", simulado.Completados);
+        Assert.Null(_pacientes.Obtener(id)![ColumnasPaciente.Telefonos]); // no se completó de verdad
+        Assert.Single(RegistroCambiosDe(id));                              // solo la creación
+    }
+
+    [Fact]
+    public void VerificarOrden_AvisaSinRegistrar()
+    {
+        long laura = CrearLaura();
+        Assert.Equal(EstadoOrden.Registrada, _ordenes.Verificar(laura, OrdenCobro(), null).Estado);
+        _ordenes.Registrar(laura, OrdenCobro(), null, AutorCambio.Usuario);
+
+        Assert.Equal(EstadoOrden.YaRegistrada, _ordenes.Verificar(laura, OrdenCobro(), null).Estado);
+        Assert.Equal(EstadoOrden.Repetida, _ordenes.Verificar(null, OrdenCobro(), null).Estado); // paciente aún no registrado
+        Assert.Equal(EstadoOrden.Repetida, _ordenes.Verificar(laura, OrdenCobro(), new DateOnly(2027, 2, 1)).Estado);
+        Assert.Single(_ordenes.DePaciente(laura));
+    }
+
     private IReadOnlyList<Cambio> RegistroCambiosDe(long id)
     {
         var bd = new BaseDatos(_carpeta.Archivo("neurodocs.db"));

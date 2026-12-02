@@ -3,12 +3,15 @@ using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
+using NeuroDocs.Datos;
 using NeuroDocs.Models;
 using NeuroDocs.Services;
+using NeuroDocs.Vistas;
 
 namespace NeuroDocs;
 
@@ -27,7 +30,6 @@ public partial class MainWindow : Window
     private (DatosPaciente Paciente, DatosOrden Orden, Firma? Firma, string RutaExamen)? _lectura;
     private ResultadoWindow? _ventanaResultado;
     private int _versionLectura;   // descarta lecturas viejas si cambian los archivos mientras se leen
-    private Action? _accionAviso;
     private static readonly string RutaPlantillaInforme =
     Path.Combine(AppContext.BaseDirectory, "Plantillas", "PlantillaInformeEvolucion.docx");
 
@@ -48,6 +50,7 @@ public partial class MainWindow : Window
         ActualizarConteos();
         ActualizarConteosInforme();
         ActualizarPasos();
+        InicializarEntorno();
         InicializarBloqueo();
     }
 
@@ -86,6 +89,8 @@ public partial class MainWindow : Window
         Informe2Selector.Limpiar();
         ConservadosTextBox.Clear();
         AlteradosTextBox.Clear();
+        _planConIA = false;
+        _informeConIA = false;
 
         EvaluacionSelector.Limpiar();
         CondicionTextBox.Clear();
@@ -153,7 +158,11 @@ public partial class MainWindow : Window
             if (lectura.Firma is null)
                 advertencias.Add("No se encontró la firma del profesional en la historia clínica.");
 
-            if (advertencias.Count > 0)
+            // Antes de guardar nada: ¿paciente nuevo o registrado? ¿la orden ya se usó?
+            var estado = EvaluarEstadoEnBase(paciente, orden);
+            if (estado.OrdenRepetida is { } repetida)
+                MostrarAviso(TipoAviso.Error, string.Join(Environment.NewLine, advertencias.Prepend(repetida)));
+            else if (advertencias.Count > 0)
                 MostrarAviso(TipoAviso.Advertencia, string.Join(Environment.NewLine, advertencias));
             if (orden.TiempoPorDefecto)
                 MostrarEditorTiempo(orden);
@@ -181,12 +190,29 @@ public partial class MainWindow : Window
         ActualizarPasos();
     }
 
-    /// <summary>El modo (plan o informe) se elige en la barra superior y cambia la tarjeta de los pasos 2 y 3.</summary>
+    /// <summary>
+    /// El módulo se elige en el menú lateral. Plan e Informe comparten la tarjeta de documentos y cambian la de
+    /// los pasos 2 y 3; Pacientes ocupa todo el contenido.
+    /// </summary>
     private void Modo_Checked(object sender, RoutedEventArgs e)
     {
-        if (TarjetaPlan is null || TarjetaInforme is null) return; // durante la construcción de la ventana
+        if (TarjetaPlan is null || TarjetaInforme is null || PacientesVista is null) return; // durante la construcción
 
+        bool pacientes = PacientesModoRadio.IsChecked == true;
         bool informe = InformeModoRadio.IsChecked == true;
+
+        PacientesVista.Visibility = pacientes ? Visibility.Visible : Visibility.Collapsed;
+        VistaDocumentos.Visibility = pacientes ? Visibility.Collapsed : Visibility.Visible;
+        PasosPanel.Visibility = pacientes ? Visibility.Collapsed : Visibility.Visible;
+        LimpiarButton.Visibility = pacientes ? Visibility.Collapsed : Visibility.Visible;
+
+        if (pacientes)
+        {
+            PacientesVista.Recargar();
+            Aparecer(PacientesVista);
+            return;
+        }
+
         TarjetaPlan.Visibility = informe ? Visibility.Collapsed : Visibility.Visible;
         TarjetaInforme.Visibility = informe ? Visibility.Visible : Visibility.Collapsed;
         Aparecer(informe ? TarjetaInforme : TarjetaPlan);
@@ -200,13 +226,13 @@ public partial class MainWindow : Window
         ResumenAvatar.Visibility = Visibility.Collapsed;
         LecturaProgress.Visibility = Visibility.Visible;
         VerDatosButton.Visibility = Visibility.Collapsed;
+        EstadoBaseEtiqueta.Visibility = Visibility.Collapsed;
+        GuardarBaseButton.Visibility = Visibility.Collapsed;
         ResumenBorder.Visibility = Visibility.Visible;
     }
 
     /// <summary>"Laura Pérez Ríos" → "LP".</summary>
-    private static string Iniciales(string nombre) =>
-        string.Concat(nombre.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                            .Where(p => char.IsLetter(p[0])).Take(2).Select(p => char.ToUpper(p[0])));
+    private static string Iniciales(string nombre) => PacientesVista.Iniciales(nombre);
 
     private void MostrarResumen(DatosPaciente paciente, DatosOrden orden)
     {
@@ -340,6 +366,7 @@ public partial class MainWindow : Window
 
             ConservadosTextBox.Text = string.Join(Environment.NewLine, funciones.Conservados);
             AlteradosTextBox.Text = string.Join(Environment.NewLine, funciones.Alterados);
+            _planConIA = true;
             Aparecer(ColumnasPlan);
 
             MostrarAviso(TipoAviso.Advertencia, "Sugerencia lista. Revisa ambas listas antes de generar el plan.");
@@ -397,26 +424,28 @@ public partial class MainWindow : Window
         await GenerarPdfAsync(
             NombreSugerido(plan.Paciente, rutaHistoria, plan.EmisionPlan, "PlanReha"),
             GuardarWordCheckBox.IsChecked == true,
-            rutaDocx => _generador.Generar(RutaPlantilla, rutaDocx, plan));
+            rutaDocx => _generador.Generar(RutaPlantilla, rutaDocx, plan),
+            ClaseDocumento.Plan,
+            JsonSerializer.Serialize(new { conservados = plan.Funciones.Conservados, alterados = plan.Funciones.Alterados }),
+            _planConIA ? OrigenTexto.Gemini : OrigenTexto.Manual);
     }
 
     /// <summary>
-    /// Pide dónde guardar, crea el Word (temporal o junto al PDF) y lo exporta a PDF.
+    /// Registra al paciente (si hace falta), crea el Word y el PDF en su carpeta del mes y los anota en la base.
+    /// Un solo archivo por documento: regenerar el del mismo mes lo reemplaza.
     /// </summary>
-    private async Task GenerarPdfAsync(string nombreSugerido, bool conservarWord, Action<string> crearDocx)
+    private async Task GenerarPdfAsync(string nombreBase, bool conservarWord, Action<string> crearDocx,
+                                       ClaseDocumento clase, string contenido, OrigenTexto origen)
     {
-        var dialogo = new SaveFileDialog
-        {
-            Title = "Guardar documento",
-            Filter = "Documento PDF (*.pdf)|*.pdf",
-            FileName = nombreSugerido + ".pdf",
-            InitialDirectory = HistoriaSelector.Ruta is { } ruta ? Path.GetDirectoryName(ruta) : null
-        };
-        if (dialogo.ShowDialog() != true) return;
+        if (GuardarEnBase(mostrarResultado: false) is not { } paciente) return;
 
-        string rutaPdf = dialogo.FileName;
-        string rutaDocx = conservarWord
-            ? Path.ChangeExtension(rutaPdf, ".docx")
+        var carpeta = _entorno.Documentos;
+        string mes = MesDeOrden.Clave(EmisionPlan);
+        string relativaPdf = carpeta.RutaRelativa(paciente, mes, nombreBase + ".pdf");
+        string rutaPdf = carpeta.PrepararDestino(relativaPdf);
+        string? relativaDocx = conservarWord ? Path.ChangeExtension(relativaPdf, ".docx") : null;
+        string rutaDocx = relativaDocx is not null
+            ? carpeta.PrepararDestino(relativaDocx)
             : Path.Combine(Path.GetTempPath(), $"NeuroDocs_{Guid.NewGuid():N}.docx");
 
         GenerarButton.IsEnabled = false;
@@ -427,13 +456,17 @@ public partial class MainWindow : Window
         {
             await Task.Run(() => crearDocx(rutaDocx));
             await _convertidorPdf.ConvertirAsync(rutaDocx, rutaPdf);
+            if (!conservarWord && File.Exists(Path.ChangeExtension(rutaPdf, ".docx")))
+                relativaDocx = null; // un Word de una generación anterior queda, pero no se registra como de esta
 
-            MostrarAviso(TipoAviso.Exito, $"Documento guardado: {Path.GetFileName(rutaPdf)}",
-                         "Abrir PDF", () => AbrirArchivo(rutaPdf));
+            _entorno.RegistroDocumentos.Registrar(paciente.Id, clase, mes, relativaPdf, relativaDocx,
+                CarpetaDocumentos.Sha256(rutaPdf), AutorCambio.Usuario, contenido, origen);
+
+            MostrarAvisoDocumentoGenerado(rutaPdf);
         }
         catch (IOException ex)
         {
-            MostrarAviso(TipoAviso.Error, $"No se pudo guardar el Word. Si está abierto, ciérralo e intenta de nuevo. ({ex.Message})");
+            MostrarAviso(TipoAviso.Error, $"No se pudo guardar el documento. Si el PDF o el Word están abiertos, ciérralos e intenta de nuevo. ({ex.Message})");
         }
         catch (COMException ex)
         {
@@ -452,6 +485,57 @@ public partial class MainWindow : Window
             {
                 try { File.Delete(rutaDocx); } catch (IOException) { }
             }
+        }
+    }
+
+    /// <summary>Aviso final: el documento ya está en la carpeta del paciente; se puede abrir, ver o copiar a otro lado.</summary>
+    private void MostrarAvisoDocumentoGenerado(string rutaPdf)
+    {
+        string donde = _entorno.EsPrueba ? "en la carpeta temporal del modo de prueba" : "en la carpeta del paciente";
+        string mensaje = $"Documento guardado {donde}: {Path.GetFileName(rutaPdf)}";
+        var acciones = new List<(string, Action)>
+        {
+            ("Abrir", () => PacientesVista.Abrir(rutaPdf)),
+            ("Mostrar en la carpeta", () => PacientesVista.MostrarEnCarpeta(rutaPdf)),
+            ("Guardar copia en…", () => GuardarCopia(rutaPdf)),
+        };
+
+        // Lo importante del registro no se tapa: la orden repetida (rojo) o los datos distintos (amarillo).
+        var tipo = TipoAviso.Exito;
+        if (_ordenRepetidaPendiente is { } repetida)
+        {
+            tipo = TipoAviso.Error;
+            mensaje = repetida + Environment.NewLine + mensaje;
+        }
+        else if (_diferenciasPendientes is { } pendientes)
+        {
+            tipo = TipoAviso.Advertencia;
+            mensaje += Environment.NewLine +
+                $"Los documentos traen {pendientes.Diferencias.Count} dato(s) distintos a los guardados: " +
+                string.Join(", ", pendientes.Diferencias.Select(d => d.Etiqueta)) + ".";
+            acciones.Add(("Revisar datos", () => RevisarDiferencias(pendientes.Paciente, pendientes.Diferencias)));
+        }
+        MostrarAviso(tipo, mensaje, acciones.ToArray());
+    }
+
+    /// <summary>Copia suelta para enviar o dejar en otro lado; la app no la sigue. En prueba, el nombre empieza por "Prueba-".</summary>
+    private void GuardarCopia(string rutaPdf)
+    {
+        var dialogo = new SaveFileDialog
+        {
+            Title = "Guardar una copia",
+            Filter = "Documento PDF (*.pdf)|*.pdf",
+            FileName = _entorno.NombreCopia(Path.GetFileName(rutaPdf)),
+        };
+        if (dialogo.ShowDialog() != true) return;
+        try
+        {
+            File.Copy(rutaPdf, dialogo.FileName, overwrite: true);
+            MostrarAviso(TipoAviso.Exito, $"Copia guardada: {dialogo.FileName}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MostrarAviso(TipoAviso.Error, $"No se pudo guardar la copia: {ex.Message}");
         }
     }
 
@@ -485,8 +569,6 @@ public partial class MainWindow : Window
         return $"{nombre}{tipoDocumento}{FormatoFecha.NombreMes(emision.Month)}{emision.Year}";
     }
 
-    private static void AbrirArchivo(string ruta) =>
-        Process.Start(new ProcessStartInfo(ruta) { UseShellExecute = true });
 
     // ───────────── Barra de avisos ─────────────
 
@@ -500,7 +582,7 @@ public partial class MainWindow : Window
         [TipoAviso.Error] = ("\uEA39", "AvisoErrorFondoBrush", "AvisoErrorIconoBrush"),
     };
 
-    private void MostrarAviso(TipoAviso tipo, string mensaje, string? textoAccion = null, Action? accion = null)
+    private void MostrarAviso(TipoAviso tipo, string mensaje, params (string Texto, Action Accion)[] acciones)
     {
         var (icono, claveFondo, claveIcono) = EstilosAviso[tipo];
 
@@ -510,9 +592,13 @@ public partial class MainWindow : Window
         AvisoText.Text = mensaje;
         TiempoTerapiaPanel.Visibility = Visibility.Collapsed; // solo lo muestra MostrarEditorTiempo
 
-        _accionAviso = accion;
-        AvisoAccionButton.Content = textoAccion;
-        AvisoAccionButton.Visibility = accion is null ? Visibility.Collapsed : Visibility.Visible;
+        AvisoAccionesPanel.Children.Clear();
+        foreach (var (texto, accion) in acciones)
+        {
+            var boton = new System.Windows.Controls.Button { Content = texto, Margin = new Thickness(8, 0, 0, 0) };
+            boton.Click += (_, _) => accion();
+            AvisoAccionesPanel.Children.Add(boton);
+        }
 
         bool yaVisible = AvisoBorder.Visibility == Visibility.Visible;
         AvisoBorder.Visibility = Visibility.Visible;
@@ -522,10 +608,8 @@ public partial class MainWindow : Window
     private void OcultarAviso()
     {
         AvisoBorder.Visibility = Visibility.Collapsed;
-        _accionAviso = null;
+        AvisoAccionesPanel.Children.Clear();
     }
-
-    private void AvisoAccionButton_Click(object sender, RoutedEventArgs e) => _accionAviso?.Invoke();
 
     private void CerrarAvisoButton_Click(object sender, RoutedEventArgs e) => OcultarAviso();
 
@@ -533,8 +617,9 @@ public partial class MainWindow : Window
 
     private void ConfiguracionButton_Click(object sender, RoutedEventArgs e)
     {
-        new ConfiguracionWindow { Owner = this }.ShowDialog();
+        new ConfiguracionWindow(_entorno, _entornoReal ?? _entorno) { Owner = this }.ShowDialog();
         RecargarAjustesBloqueo();
+        RecargarEntornoReal();
     }
     private void LimpiarButton_Click(object sender, RoutedEventArgs e)
     {
@@ -673,6 +758,7 @@ public partial class MainWindow : Window
 
             CondicionTextBox.Text = texto.CondicionActual;
             PlanTextBox.Text = texto.PlanActual;
+            _informeConIA = true;
             _tipoRedactado = tipo;
             Aparecer(ColumnasInforme);
 
@@ -711,7 +797,10 @@ public partial class MainWindow : Window
         await GenerarPdfAsync(
             NombreSugerido(informe.Paciente, rutaHistoria, informe.EmisionPlan, "EVM"),
             GuardarWordInformeCheckBox.IsChecked == true,
-            rutaDocx => _generadorInforme.Generar(RutaPlantillaInforme, rutaDocx, informe));
+            rutaDocx => _generadorInforme.Generar(RutaPlantillaInforme, rutaDocx, informe),
+            TipoSeleccionado == TipoInforme.Final ? ClaseDocumento.Final : ClaseDocumento.Evolucion,
+            JsonSerializer.Serialize(new { condicionActual = condicion, planActual }),
+            _informeConIA ? OrigenTexto.Gemini : OrigenTexto.Manual);
     }
 
     private void Informe_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) =>

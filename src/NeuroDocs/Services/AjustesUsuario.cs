@@ -40,6 +40,24 @@ public sealed class AjustesUsuario
     [JsonIgnore]
     public int MinutosBloqueoEfectivos => MinutosBloqueo ?? MinutosBloqueoPorDefecto;
 
+    /// <summary>Carpeta raíz de los expedientes. Sin valor = Documentos\NeuroDocs\Pacientes.</summary>
+    public string? CarpetaPacientes { get; set; }
+
+    [JsonIgnore]
+    public string RaizDocumentos => string.IsNullOrWhiteSpace(CarpetaPacientes)
+        ? NeuroDocs.Datos.CarpetaDocumentos.RaizPorDefecto
+        : CarpetaPacientes;
+
+    /// <summary>Copias de seguridad: carpeta (p. ej. una de Google Drive), frecuencia, cuántas conservar y si se incluyen los documentos.</summary>
+    public string? CopiasCarpeta { get; set; }
+    public NeuroDocs.Datos.FrecuenciaCopia CopiasFrecuencia { get; set; } = NeuroDocs.Datos.FrecuenciaCopia.Semanal;
+    public int CopiasConservar { get; set; } = 8;
+    public bool CopiasIncluirDocumentos { get; set; }
+
+    [JsonIgnore]
+    public NeuroDocs.Datos.AjustesCopias Copias =>
+        new(CopiasCarpeta, CopiasFrecuencia, CopiasConservar, CopiasIncluirDocumentos);
+
     public void EstablecerContrasena(string contrasena) =>
         (ContrasenaHuella, ContrasenaSal) = ContrasenaAcceso.Crear(contrasena);
 

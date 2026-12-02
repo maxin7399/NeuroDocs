@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace NeuroDocs.Services;
 
-internal static class TextoUtil
+public static class TextoUtil
 {
     private static readonly CultureInfo Espanol = new("es-CO");
     private static readonly Regex Numeracion = new(@"^\s*\d+(\.\d+)*\.?\s+", RegexOptions.Compiled);

@@ -58,6 +58,9 @@
     <SolidColorBrush x:Key="AvisoAdvertenciaIconoBrush" Color="#8A5A00"/>
     <SolidColorBrush x:Key="AvisoErrorFondoBrush" Color="#F8DCE3"/>
     <SolidColorBrush x:Key="AvisoErrorIconoBrush" Color="#C0304F"/>
+    <!-- Modo de prueba: ámbar, para que no se confunda con el lavanda de siempre -->
+    <SolidColorBrush x:Key="PruebaFondoBrush" Color="#F6C453"/>
+    <SolidColorBrush x:Key="PruebaTextoBrush" Color="#4A3000"/>
 
     <!-- Acento del tema Fluent (casillas, combos, foco de los cuadros de texto) -->
     <Color x:Key="SystemAccentColor">#9B3FD9</Color>

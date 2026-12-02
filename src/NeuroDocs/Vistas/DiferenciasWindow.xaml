@@ -1,0 +1,52 @@
+<Window x:Class="NeuroDocs.Vistas.DiferenciasWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Datos distintos a los guardados" Width="720" SizeToContent="Height" MaxHeight="700" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" Icon="/Assets/NeuroDocs.ico"
+        FontFamily="{StaticResource FuenteApp}" FontSize="13.5"
+        Background="{StaticResource FondoVentanaBrush}" Foreground="{StaticResource TextoPrincipalBrush}">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{StaticResource BarraFondoBrush}" Padding="22,14">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource IconoStyle}" Text="&#xE8EE;" FontSize="18" Margin="0,0,12,0"
+                           Foreground="{StaticResource BarraTextoBrush}"/>
+                <TextBlock x:Name="TituloText" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BarraTextoBrush}"/>
+            </StackPanel>
+        </Border>
+
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="22,14,22,20">
+            <Button Content="Dejar lo guardado" IsCancel="True" Margin="0,0,10,0"/>
+            <Button Content="Usar los marcados" Style="{StaticResource BotonPrincipalStyle}" IsDefault="True" Click="AplicarButton_Click"/>
+        </StackPanel>
+
+        <StackPanel Margin="22,16,22,0">
+            <TextBlock Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap" Margin="0,0,0,12"
+                       Text="Los documentos traen datos distintos a los guardados. Marca los que quieras actualizar; los demás se quedan como están."/>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="440">
+                <ItemsControl x:Name="Lista">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{StaticResource FondoTarjetaBrush}" BorderBrush="{StaticResource BordeTarjetaBrush}"
+                                    BorderThickness="1" CornerRadius="12" Padding="14,10" Margin="0,0,0,8">
+                                <DockPanel>
+                                    <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Usar}" VerticalAlignment="Top" Margin="0,2,12,0"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Etiqueta}" FontWeight="SemiBold"/>
+                                        <TextBlock TextWrapping="Wrap" Margin="0,4,0,0">
+                                            <Run Text="Guardado: " Foreground="{StaticResource TextoSecundarioBrush}"/><Run Text="{Binding Guardado, Mode=OneWay}"/>
+                                        </TextBlock>
+                                        <TextBlock TextWrapping="Wrap">
+                                            <Run Text="En el documento: " Foreground="{StaticResource TextoSecundarioBrush}"/><Run Text="{Binding Nuevo, Mode=OneWay}" FontWeight="SemiBold"/>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Nota}" Style="{StaticResource TextoSecundarioStyle}" Margin="0,4,0,0"
+                                                   Foreground="{StaticResource EnlaceBrush}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </StackPanel>
+    </DockPanel>
+</Window>

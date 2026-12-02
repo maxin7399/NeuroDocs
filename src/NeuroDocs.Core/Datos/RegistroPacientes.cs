@@ -59,7 +59,8 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
     // ───────────── Registro desde documentos ─────────────
 
     /// <summary>Registra o completa el paciente con lo leído del ECC y, si la hay, la orden.</summary>
-    public ResultadoRegistro Sincronizar(DatosPaciente paciente, DatosOrden? orden, AutorCambio autor)
+    /// <param name="simular">Solo calcula qué pasaría (paciente nuevo, datos a completar, diferencias) sin guardar nada.</param>
+    public ResultadoRegistro Sincronizar(DatosPaciente paciente, DatosOrden? orden, AutorCambio autor, bool simular = false)
     {
         DocumentoIdentidad? documento = null;
         if (paciente.Campos.TryGetValue(CamposPaciente.Identificacion, out var identificacion))
@@ -80,7 +81,7 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
         valores[ColumnasPaciente.Cie10] = Cie10.Normalizar(orden?.Cie10Codigo);
         valores[ColumnasPaciente.TipoCopago] = orden?.TipoCopago;
 
-        return Registrar(documento, valores, autor);
+        return Registrar(documento, valores, autor, simular);
     }
 
     /// <summary>Crea el paciente con el correo de asignación pegado, o completa uno existente (mismo documento).</summary>
@@ -104,7 +105,10 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
     /// Núcleo del registro: crea el paciente si no existe; si existe completa lo vacío, mejora el formato
     /// (mayúsculas, tildes) de lo no editado y devuelve las diferencias sin aplicarlas.
     /// </summary>
-    public ResultadoRegistro Registrar(DocumentoIdentidad documento, IReadOnlyDictionary<string, string?> valores, AutorCambio autor)
+    /// <param name="simular">Hace todo dentro de una transacción que se deshace: sirve para avisar antes de guardar.
+    /// Si el paciente es nuevo, el resultado trae <see cref="ResultadoRegistro.Nuevo"/> y ningún paciente.</param>
+    public ResultadoRegistro Registrar(DocumentoIdentidad documento, IReadOnlyDictionary<string, string?> valores,
+                                       AutorCambio autor, bool simular = false)
     {
         // Solo columnas conocidas, con valor y válidas (un dato raro de un PDF no impide registrar al paciente).
         var limpios = valores
@@ -130,6 +134,11 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
                 $"INSERT INTO pacientes ({columnas}) VALUES ({parametros}) RETURNING id;",
                 new DynamicParameters(limpios.ToDictionary(v => v.Key, v => (object?)v.Value)), tx);
             RegistroCambios.Registrar(c, tx, autor, "pacientes", id, null, null, $"Paciente creado: {nombre} ({documento})");
+            if (simular)
+            {
+                tx.Rollback();
+                return new ResultadoRegistro(null, true, [], []);
+            }
             tx.Commit();
             return new ResultadoRegistro(Obtener(c, null, id), true, [], []);
         }
@@ -167,7 +176,7 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
             }
         }
 
-        tx.Commit();
+        if (simular) tx.Rollback(); else tx.Commit();
         return new ResultadoRegistro(Obtener(c, null, existente.Id), false, completados, diferencias);
     }
 
