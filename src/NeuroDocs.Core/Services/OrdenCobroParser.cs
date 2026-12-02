@@ -28,6 +28,18 @@ public sealed class OrdenCobroParser
         @"Orden\s*N[oº°]\.?\s*:?\s*(\d{3,5}\s*-\s*\d{5,})",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>Forma de todos los números de orden vistos: 4 dígitos, guion, 9 dígitos.</summary>
+    public static readonly Regex FormatoNumeroOrden = new(@"^\d{4}-\d{9}$", RegexOptions.Compiled);
+
+    // Texto bajo el código de barras: "(91)002696044366760200008(92)…" = 00 + 2696 + 0 + 443667602 + 00008.
+    // A veces el portal imprime el nombre del paciente encima del número; el código de barras no se tapa.
+    private static readonly Regex NumeroCodigoBarrasRegex = new(
+        @"\(91\)\s*00(\d{4})0(\d{9})\d{5}\b", RegexOptions.Compiled);
+
+    public const string MensajeNumeroIlegible =
+        "No se pudo leer el número de la orden de cobro. Escríbelo tal como aparece en la página de SURA: " +
+        "es lo que permite detectar una orden repetida.";
+
     // "Fecha de Expedición: 2026/05/09   Hora: 09:39:14" (también se ha visto "26/11/23", AA/MM/DD)
     private static readonly Regex FechaExpedicionRegex = new(
         @"Fecha\s+de\s+(?:Expedici[oó]n|Emisi[oó]n)\s*:?\s*(\d{2,4}/\d{1,2}/\d{1,2})",
@@ -63,6 +75,7 @@ public sealed class OrdenCobroParser
 
         var sesionesMeses = SesionesMesesRegex.Match(todo);
         string? cie10 = procedimiento?.Groups[1].Value;
+        var (numeroOrden, avisoNumero) = LeerNumeroOrden(textos);
 
         return new DatosOrden(
             TipoOrden.OrdenCobro,
@@ -73,11 +86,35 @@ public sealed class OrdenCobroParser
             // La orden de cobro solo trae el código: la descripción sale de la tabla oficial.
             Cie10Descripcion: Cie10.Descripcion(cie10),
             CantidadAutorizada: procedimiento is null ? null : int.Parse(procedimiento.Groups[2].Value),
-            NumeroOrden: Primero(NumeroOrdenRegex, textos) is { } numero ? Regex.Replace(numero, @"\s", "") : null,
+            NumeroOrden: numeroOrden,
             FechaOrden: LeerFecha(Primero(FechaExpedicionRegex, textos)),
             ValidaHasta: LeerFecha(ValidaHastaRegex.Match(todo) is { Success: true } v ? v.Groups[1].Value : null),
             TipoCopago: LeerCopago(textos),
-            TipoDocumento: documentoMatch?.Groups[1].Value.ToUpperInvariant());
+            TipoDocumento: documentoMatch?.Groups[1].Value.ToUpperInvariant(),
+            AvisoNumeroOrden: avisoNumero);
+    }
+
+    /// <summary>
+    /// El número impreso junto a «Orden No.» y, de respaldo, el del texto del código de barras.
+    /// Si no hay ninguno con la forma 1234-123456789, o los dos no coinciden, devuelve un aviso para revisarlo a mano.
+    /// </summary>
+    internal static (string? Numero, string? Aviso) LeerNumeroOrden(IReadOnlyList<string> textos)
+    {
+        string? impreso = Primero(NumeroOrdenRegex, textos) is { } n ? Regex.Replace(n, @"\s", "") : null;
+        if (impreso is not null && !FormatoNumeroOrden.IsMatch(impreso)) impreso = null;
+
+        string? barras = textos.Select(t => NumeroCodigoBarrasRegex.Match(Regex.Replace(t, @"\s", "")))
+            .FirstOrDefault(m => m.Success) is { } b ? $"{b.Groups[1].Value}-{b.Groups[2].Value}" : null;
+
+        return (impreso, barras) switch
+        {
+            (null, null) => (null, MensajeNumeroIlegible),
+            (null, _) => (barras, null), // el número impreso quedó tapado: el código de barras basta
+            (_, null) => (impreso, null), // órdenes sin código de barras legible: como hasta ahora
+            _ when impreso == barras => (impreso, null),
+            _ => (barras, $"El número de la orden no coincide con el del código de barras ({impreso} y {barras}). " +
+                          "Revísalo en la página de SURA."),
+        };
     }
 
     private static string? Primero(Regex regex, IEnumerable<string> textos) =>
@@ -108,7 +145,11 @@ public sealed class OrdenCobroParser
         if (porcentaje is null) return null;
         decimal valor = decimal.Parse(porcentaje.Replace(',', '.'), CultureInfo.InvariantCulture);
         if (valor == 0) return "EXENTO";
-        // El portal puede escribir 11.50 o 17.30: se toma el porcentaje vigente más cercano.
-        return PorcentajesCopago.MinBy(p => Math.Abs(decimal.Parse(p, CultureInfo.InvariantCulture) - valor));
+        // El portal puede escribir 11.50 o 17.30: se toma el porcentaje vigente si está cerca;
+        // uno nuevo de la EPS se guarda tal cual, sin forzarlo a la tabla.
+        string cercano = PorcentajesCopago.MinBy(p => Math.Abs(decimal.Parse(p, CultureInfo.InvariantCulture) - valor))!;
+        return Math.Abs(decimal.Parse(cercano, CultureInfo.InvariantCulture) - valor) <= 0.3m
+            ? cercano
+            : valor.ToString("0.##", CultureInfo.InvariantCulture);
     }
 }

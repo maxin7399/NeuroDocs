@@ -32,6 +32,8 @@ public static class ValidadorDocumentos
 
         if (orden.TiempoPorDefecto)
             advertencias.Add(MensajeTiempoPorDefecto);
+        if (orden.AvisoNumeroOrden is { } avisoNumero)
+            advertencias.Add(avisoNumero);
         return advertencias;
     }
 

@@ -15,4 +15,5 @@ public sealed record DatosOrden(
     DateOnly? FechaOrden = null,         // orden de cobro: fecha de expedición
     DateOnly? ValidaHasta = null,        // orden de cobro: "ESTE DOCUMENTO ES VÁLIDO HASTA …"
     string? TipoCopago = null,           // orden de cobro: EXENTO, 11.5, 17.3 o 23
-    string? TipoDocumento = null);       // orden de cobro: CC, TI…
+    string? TipoDocumento = null,        // orden de cobro: CC, TI…
+    string? AvisoNumeroOrden = null);    // orden de cobro: el número no se leyó con seguridad (hay que revisarlo a mano)

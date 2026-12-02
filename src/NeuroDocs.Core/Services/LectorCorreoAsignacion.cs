@@ -9,7 +9,23 @@ public sealed record CorreoAsignacion(
     string? Modalidad,          // PRESENCIAL / VIRTUAL
     DateOnly? FechaPrimeraCita,
     string? FranjaHoraria,      // "Lunes 9:00–10:00"
-    int? SesionesMensuales);
+    int? SesionesMensuales)
+{
+    /// <summary>
+    /// Lo que el correo no trajo (o no se pudo leer), para avisar al registrar: a veces llega incompleto
+    /// y el dato hay que buscarlo en la historia clínica o pedirlo.
+    /// </summary>
+    public IReadOnlyList<string> Faltantes =>
+        new (string Nombre, bool Falta)[]
+        {
+            ("edad", Paciente.Edad is null),
+            ("teléfono", Paciente.Telefonos is null),
+            ("modalidad", Modalidad is null),
+            ("fecha de la primera cita", FechaPrimeraCita is null),
+            ("hora", FranjaHoraria is null),
+            ("sesiones del ordenamiento", SesionesMensuales is null),
+        }.Where(d => d.Falta).Select(d => d.Nombre).ToList();
+}
 
 /// <summary>
 /// Lee el texto pegado del correo de asignación:

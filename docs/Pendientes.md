@@ -1,6 +1,6 @@
 # Pendientes de NeuroDocs
 
-Estado al 1 de diciembre de 2026: **versión 1.5.0 publicada** (fase 1 completa: base de pacientes, órdenes, expediente de documentos, copias de seguridad, modo de prueba y módulo Pacientes). Detalle de la fase 1 en [Plan-Fase1-BaseDeDatos.md](Plan-Fase1-BaseDeDatos.md).
+Estado al 2 de diciembre de 2026: **versión 1.5.0 publicada** (fase 1 completa: base de pacientes, órdenes, expediente de documentos, copias de seguridad, modo de prueba y módulo Pacientes). Detalle de la fase 1 en [Plan-Fase1-BaseDeDatos.md](Plan-Fase1-BaseDeDatos.md).
 
 ## 1. Entrega de la 1.5.0
 
@@ -9,29 +9,90 @@ Estado al 1 de diciembre de 2026: **versión 1.5.0 publicada** (fase 1 completa:
 - [ ] Recoger lo que no le sirva del registro de pacientes y órdenes (es la base de todo lo que sigue).
 - [ ] Probar en su equipo lo que no se pudo probar aquí: generar un plan y un informe con pacientes reales, «Guardar en la base», «Nuevo plan» desde la ficha, mover la carpeta de documentos y restaurar una copia.
 
-## 2. Preguntas para el profesional
+## 2. Lo que sabemos del seguimiento y el cobro
 
-Necesarias para la fase 2 (seguimiento mensual):
+Respuestas del profesional del 1 y 2 de diciembre de 2026 (dos cuestionarios en `base de seguimiento/`, que no se versiona) y lo que se sacó de su calendario y de los documentos de cobro de noviembre. Esta sección es la referencia para diseñar las fases 2 y 3.
 
-1. **Mes de la orden de cobro.** ¿Las órdenes que pide el día 20 corresponden al mes siguiente? En la orden de muestra la fecha de expedición era mayo y se usó en octubre: ¿la primera orden de un ciclo se expide antes de empezar? (Hoy la app toma el mes de «Emisión del plan».)
-2. **Copago.** ¿Se paga una vez por mes o una vez por ciclo de tratamiento?
-3. **Colores del Excel.** ¿Qué significa realmente cada color? (Las respuestas del cuestionario parecían redactadas a partir del Excel; confirmar de viva voz.)
-4. **Calendario.** Un archivo `.ics` exportado de su Google Calendar, para la importación de citas.
-5. **Excel de diciembre**, cuando lo tenga, para probar la importación con dos meses.
+### Reglas confirmadas
 
-Necesarias para la fase 3 (cobro):
+**Sesiones y cobro**
+- Paquete mensual = 10 sesiones de 30 min (a veces 8). Cada cita = 1 h = 2 sesiones, así que 5 citas al mes (S1–S5).
+- Primer mes: una sesión se usa para el plan y no se cobra (10 → 9, 8 → 7). En el calendario es la última cita del mes, de **30 min**. Del segundo mes en adelante se cobra el paquete completo.
+- **Cobro por paciente y mes: con 2 o más asistencias (4 sesiones) se cobra el paquete completo; con 1 sola asistencia no se cobra nada** (y el paciente sale). 3 inasistencias seguidas → sale del programa. Valor por sesión $13.902: 10 sesiones = $139.020; 9 = $125.118.
+- La relación de cuenta de cobro (cuadrícula de días 1–31) lleva las unidades en los días de las citas del calendario, también los de las citas a las que faltó (así está la de noviembre). Las diferencias de fechas entre el Excel y el calendario eran errores de copia: **manda el calendario**.
+- Cuenta de cobro: número consecutivo (noviembre = 4, diciembre = 5), sin firma, «OTROS» = préstamos del centro (él: 0; editable). En la relación administrativa, COPAGO y A FACTURAR quedan en blanco (los llena administración).
+- **El correo a la Dra. con la cuenta de cobro lo sigue enviando él a mano**: la app solo genera los documentos.
 
-6. ¿Qué va en la fila **OTROS** de la relación?
-7. ¿Por qué las columnas **COPAGO** y **A FACTURAR** de la relación administrativa están vacías? ¿Se llenan después o no se usan?
-8. ¿El número de la **cuenta de cobro** es un consecutivo mensual? ¿Desde qué número sigue?
-9. ¿La cuenta de cobro en PDF **va firmada**? ¿Con qué firma?
-10. El **correo que le envía a la Dra.** con la cuenta de cobro (un ejemplo, para generarlo igual).
+**Asistencia y calendario**
+- El calendario de trabajo es «Yilmar Alfaro CNDC»; Familia, Cumpleaños y los eventos personales se ignoran. Una cita es un evento con CC o TI y número en el título; «BLOQUEADO» = día sin citas.
+- **«NO ASISTIO»** en el título = inasistencia (con errores de tipeo: «ASITIO», «ASISITO», «ASISTÍO»).
+- **«R-» no significa nada**: viene copiado del correo de asignación. No hay marca de reposición; una cita movida con aviso simplemente cambia de fecha.
+- Aviso con 24–48 h → se mueve la cita. Sin aviso → la cita se pierde.
+- **Congelar la orden** lo decide él, a pedido del paciente, sin trámite ni documento: las sesiones que faltan pasan al mes siguiente (caso real: 2 citas en noviembre y 3 en diciembre; otra paciente tuvo citas en octubre, ninguna en noviembre y vuelve en diciembre). **El mes congelado no se cobra; el mes siguiente se cobran las 5 citas** (las del mes congelado más las que faltaban). Él no sabe si hace falta una nota: la app pondrá una observación en la relación administrativa («Orden congelada en noviembre: 2 citas en noviembre y 3 en diciembre»).
+- Modalidad: presencial martes, jueves y viernes; virtual lunes, miércoles y sábado. Puede atender virtual un día presencial, pero no al revés. No quiere aviso de esto.
+
+**Órdenes**
+- La orden de cobro se pide el día 20 para el mes siguiente y se descarga cuando esté lista. Se pueden pedir **hasta 2 en un mes** si administración lo requiere (dos órdenes en el mismo mes no es error; un número repetido sí). La primera orden de un tratamiento puede expedirse mucho antes de empezar.
+- Solicitud de la orden (sin solicitar / en trámite / descargada): a veces la olvida y la pide de urgencia → aviso desde el día 20.
+- Número de orden ilegible (el nombre impreso encima). **Hecho (sin versión publicada):** el número también viene bajo el código de barras (`(91)00` + 4 dígitos + `0` + 9 dígitos + 5 dígitos, comprobado en dos órdenes reales). `OrdenCobroParser` lo usa si el impreso está tapado; si no hay ninguno con la forma `1234-123456789`, o no coinciden, avisa en amarillo y deja escribirlo en el aviso (se comprueba al instante si está repetido).
+
+**Copago**
+- Una vez al mes, si el paciente tiene copago; el porcentaje lo fija la EPS en la orden de ese mes (puede variar). Porcentajes: 11,5 %, 17,3 % y **23 %** (no 21 %).
+- **La orden no trae el valor en pesos** (orden real con copago: «Porcentaje de Copago: 11.5%», «Valor:» vacío, «Tope Maximo: 373,715»). El valor sale de la tabla que dio el profesional: 11,5 % = $53.300; 17,3 % = $80.200; 23 % = $106.600 (≈ porcentaje × $463.478). Tabla editable en Configuración. `OrdenCobroParser` ya guarda tal cual un porcentaje que no esté en la tabla.
+- **Plazo: antes de la primera sesión del mes** (si empieza el 7, puede pagar hasta el 6). Exento = en orden; con porcentaje = pendiente (rojo) desde el inicio del mes hasta registrar el pago.
+
+**Datos del paciente**
+- Del correo de asignación: fecha de inicio (la que acordó el neuropsicólogo) y teléfono; casi siempre trae lo mismo, a veces falta el teléfono. Los demás datos salen de la CUPS, el plan y las pruebas.
+- WhatsApp: hoy lo abre desde el Excel → botón en la ficha.
+- Colores del Excel: rojo = falta o está mal, verde = en orden, naranja = aviso ocasional. La app usa estados, no colores.
+
+**Listados e informes (nuevo, importante)**
+- **Cada mes necesita un listado de los pacientes que salen de ciclo (cumplen su tiempo de rehabilitación) y de los nuevos ingresos**, en Excel con todos los datos relevantes.
+- El centro pide a veces listados concretos: menores de edad, pacientes con afectación severa, por diagnóstico. Exportar a Excel, Word, PDF y texto.
+- «Afectación severa» se define por el código CIE-10 (él lo anota en el Excel). **Hecho:** `AfectacionSevera` (Core) con una lista por defecto tomada de la tabla oficial: demencias (F00–F03, G30, G31.0, G31.1, G31.8), síndrome amnésico orgánico (F04), retraso mental grave y profundo (F72, F73), Huntington (G10), lesión cerebral anóxica (G93.1), traumatismo cerebral difuso (S06.2) y con coma prolongado (S06.7). No cuentan: trastorno cognoscitivo leve (F06.7, el más frecuente), retraso mental leve o moderado, TDAH, ánimo, ansiedad. Acepta otra lista: en la fase 2 se podrá ajustar en Configuración.
+
+**Evoluciones**
+- Acepta probar la propuesta: cada cita asistida queda como evolución pendiente hasta marcarla como subida, con aviso cada mañana.
+
+### Conclusiones del calendario real (`alfaroyilmar@gmail.com.ical.zip`)
+
+- Exportación de Google Calendar con tres calendarios; el de trabajo tiene 945 eventos desde agosto de 2026. (El `calendario_diciembre_2026_cndc.ics` que llegó antes no es una exportación de Google: no usarlo para probar.)
+- Horas en UTC (`Z`, Colombia = UTC−5), eventos de día completo, 3 citas recurrentes (`RRULE` semanal, septiembre) con excepciones (`RECURRENCE-ID`): el lector debe expandirlas.
+- Títulos muy irregulares (comas o guiones, «CC 123» / «CC:123», «TI» para menores, varios teléfonos o ninguno, notas sueltas): identificar al paciente por el número de documento.
+- Cruce con la relación de cuenta de cobro de noviembre: 37 de 48 pacientes coinciden día a día; en el resto, la relación incluye citas «NO ASISTIO» (regla del paquete completo) o tiene fechas mal copiadas.
+- En diciembre, los 21 pacientes nuevos tienen exactamente una cita de 30 min.
+
+### Preguntas pendientes
+
+Ninguna bloquea la fase 2. Solo confirmar con el profesional, cuando vea la app:
+
+1. La lista de diagnósticos de «afectación severa» (arriba).
+2. Las columnas del listado de egresos e ingresos (abajo). Dijo que le sirve un Excel para copiar y pegar con nombre, fechas de inicio y fin, diagnóstico, etc.
+
+### Lo que va a enviar
+
+- [x] Una orden de cobro con copago (PDF): `base de seguimiento/`, diciembre de 2026.
+- [x] Correo de asignación: el formato ya está en `LectorCorreoAsignacion` (también lee el correo sin teléfono y avisa al registrar).
+- ~~Orden con el número tapado~~: no tiene ninguna; se resolvió con el código de barras.
+- [ ] A fin de diciembre: Excel de seguimiento, relación de cuenta de cobro, cuenta de cobro y relación administrativa.
+- [ ] A fin de diciembre: nueva exportación del calendario (zip de Google Calendar).
+- [ ] Comentarios de la 1.5.0 (al 2 de diciembre aún no la había probado).
+
+### Propuestas para la fase 2
+
+- **Importar el calendario:** cargar el zip o el `.ics` exportado (sin conexión con Google). Cada cita se asocia al paciente por documento; «NO ASISTIO» → inasistencia; 30 min → sesión del plan; el prefijo «R-» se ignora. Reimportar no duplica (clave: `UID` + fecha de la ocurrencia) y actualiza lo que cambió. Lo que no se reconozca (documento desconocido, título sin documento pero con aspecto de paciente) se lista para revisar.
+- **Cobro calculado:** por paciente y mes, asistencias → paquete completo / nada; la relación de cuenta de cobro sale del calendario.
+- **Congelar orden:** acción en la ficha que mueve las sesiones pendientes al mes siguiente, sin documento.
+- **Evoluciones pendientes:** cada cita asistida nace pendiente y se marca «subida» con un clic (o en lote). Aviso cada mañana: «Tienes N evoluciones sin subir (la más antigua del día X)».
+- **Copago:** estado por paciente y mes (exento / pendiente / pagado, con fecha y comprobante); pendiente en rojo y aviso antes de la primera cita del mes; valor según la tabla de Configuración.
+- **Listados:** egresos e ingresos del mes, menores, afectación severa, por CIE-10, modalidad o estado; exportar a Excel, Word, PDF y texto. Columnas propuestas del listado de egresos e ingresos: Movimiento (ingreso / egreso), Nombre, Documento, Edad, Teléfono, Modalidad, Fecha de inicio, Fecha de finalización, Meses autorizados, CIE-10, Diagnóstico, Afectación severa (sí / no), Copago, Observación.
+- **WhatsApp:** botón en la ficha y en las listas (`https://wa.me/57<teléfono>`, elegir si hay varios).
 
 ## 3. Próximas fases
 
-- **Fase 2, seguimiento mensual:** citas y asistencia (S1–S5), reposiciones, evoluciones subidas a SURA, pausas, tiempo de tratamiento automático, importación del Excel y del `.ics` (la línea del paciente ya se lee con `LineaPaciente`).
-- **Fase 3, cobro:** relación de cuenta de cobro (días 1–31), cuenta de cobro, relación administrativa, PILA (IBC 40 %, pensión 16 %, salud 12,5 %, ARL III 2,436 %, redondeo al 100 superior), informes finales en lote.
-- **Fase 4, alertas:** órdenes por pedir (día 20), órdenes por vencer («válido hasta»), evoluciones sin subir, pacientes sin citas.
+- **Fase 2, seguimiento mensual:** citas y asistencia (S1–S5), evoluciones subidas a SURA, órdenes congeladas, listados de egresos e ingresos, tiempo de tratamiento automático, importación del Excel y del `.ics` (la línea del paciente ya se lee con `LineaPaciente`).
+- **Fase 3, cobro:** relación de cuenta de cobro (días 1–31), cuenta de cobro, relación administrativa (el correo a la Dra. lo sigue enviando él), PILA (IBC 40 %, pensión 16 %, salud 12,5 %, ARL III 2,436 %, redondeo al 100 superior), informes finales en lote.
+- **Fase 4, alertas:** órdenes por pedir (día 20), órdenes por vencer («válido hasta»), copagos sin pagar antes de la primera cita del mes, evoluciones sin subir, pacientes sin citas.
 - **Fase 5, MCP para Claude:** que Claude haga casi todo lo que se hace a mano (incluida la redacción de planes e informes, con Gemini de respaldo) y correos vía Gmail al paciente con copia oculta a gerencia.
 - **Fase 6, Mac** (Avalonia), cuando el profesional cambie de equipo.
 - **Al final:** búsqueda global y dashboard profesional.

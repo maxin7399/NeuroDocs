@@ -585,6 +585,15 @@
                             <ComboBox x:Name="MesesTerapiaCombo" Width="76" SelectionChanged="TiempoTerapia_Changed"
                                       AutomationProperties.Name="Meses de terapia"/>
                         </StackPanel>
+                        <!-- Solo cuando el número de la orden de cobro no se leyó con seguridad -->
+                        <StackPanel x:Name="NumeroOrdenPanel" Orientation="Horizontal" Margin="0,8,0,2" Visibility="Collapsed">
+                            <TextBlock Text="Número de la orden" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox x:Name="NumeroOrdenBox" Width="150" MaxLength="20" VerticalContentAlignment="Center"
+                                     TextChanged="NumeroOrdenBox_TextChanged"
+                                     AutomationProperties.Name="Número de la orden de cobro"/>
+                            <TextBlock x:Name="NumeroOrdenEstadoText" VerticalAlignment="Center" Margin="10,0,0,0"
+                                       TextWrapping="Wrap" MaxWidth="260"/>
+                        </StackPanel>
                     </StackPanel>
                     <StackPanel Grid.Column="2" x:Name="AvisoAccionesPanel" Orientation="Horizontal" VerticalAlignment="Center"/>
                     <Button Grid.Column="3" ToolTip="Cerrar" Margin="8,0,0,0" Padding="8,6" Click="CerrarAvisoButton_Click">

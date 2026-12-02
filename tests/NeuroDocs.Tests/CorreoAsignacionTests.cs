@@ -29,6 +29,8 @@ public class CorreoAsignacionTests
     [InlineData("LAURA MARCELA PEREZ RIOS, 48A, CC 1234567890, TEL: 3000000000")]
     [InlineData("LAURA MARCELA PEREZ RIOS - 48 AÑOS - CC 1234567890 - TEL: 3000000000")]
     [InlineData("Paciente: Laura Marcela Pérez Ríos,48A,CC 1234567890,TEL:300 000 0000")]
+    [InlineData("R-LAURA MARCELA PEREZ RIOS,48A,CC 1234567890,TEL: 3000000000")]   // «R-» copiado del correo: no es parte del nombre
+    [InlineData("PACIENTE R- LAURA MARCELA PEREZ RIOS,48A,CC 1234567890,TEL:3000000000")]
     public void LineaPaciente_ConVariaciones(string linea)
     {
         Assert.True(LineaPaciente.TryLeer(linea, out var p));
@@ -94,6 +96,32 @@ public class CorreoAsignacionTests
     [InlineData("04/11/2026", 2026, 11, 4)]
     public void Correo_Fecha(string texto, int a, int m, int d) =>
         Assert.Equal(new DateOnly(a, m, d), LectorCorreoAsignacion.LeerFecha(texto));
+
+    [Fact]
+    public void Correo_SinTelefono_SeLeeIgual()
+    {
+        string sinTelefono = Correo.Replace("TEL:3000000000", "TEL:");
+
+        Assert.True(LectorCorreoAsignacion.TryLeer(sinTelefono, out var c, out _));
+        Assert.Null(c.Paciente.Telefonos);
+        Assert.Equal("1234567890", c.Paciente.Documento.Numero);
+        Assert.Equal(["teléfono"], c.Faltantes);
+    }
+
+    [Fact]
+    public void Correo_Completo_NoLeFaltaNada()
+    {
+        Assert.True(LectorCorreoAsignacion.TryLeer(Correo, out var c, out _));
+        Assert.Empty(c.Faltantes);
+    }
+
+    [Fact]
+    public void Correo_SoloLaLineaDelPaciente_ListaTodoLoQueFalta()
+    {
+        Assert.True(LectorCorreoAsignacion.TryLeer("PACIENTE LAURA MARCELA PEREZ RIOS,CC 1234567890", out var c, out _));
+        Assert.Equal(["edad", "teléfono", "modalidad", "fecha de la primera cita", "hora", "sesiones del ordenamiento"],
+                     c.Faltantes);
+    }
 
     [Fact]
     public void Correo_SinLineaDelPaciente_DiceQueFalta()

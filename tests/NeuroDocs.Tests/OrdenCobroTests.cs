@@ -50,6 +50,8 @@ public class OrdenCobroTests
     [InlineData("11,5 %", "11.5")]
     [InlineData("17.30", "17.3")]
     [InlineData("23", "23")]
+    [InlineData("11.5%", "11.5")]  // como lo imprime la orden real
+    [InlineData("21", "21")]       // un porcentaje nuevo de la EPS no se fuerza a la tabla
     public void CopagoPorPorcentaje(string porcentaje, string esperado)
     {
         Assert.True(_lector.TryParse(Orden("2026/11/23", "COPAGO", porcentaje), out var orden));
@@ -70,6 +72,66 @@ public class OrdenCobroTests
         Assert.Null(orden.NumeroOrden);
         Assert.Null(orden.FechaOrden);
         Assert.Null(orden.TipoCopago);
+    }
+
+    // ───── Número ilegible: el nombre del paciente impreso encima del número ─────
+
+    private const string CodigoBarras = "(91)002696000000000100008(92)001000001234567890(93)20270104";
+
+    [Fact]
+    public void NumeroYCodigoDeBarrasCoinciden_SinAviso()
+    {
+        var (numero, aviso) = OrdenCobroParser.LeerNumeroOrden(["Orden No.: 2696-000000001", CodigoBarras]);
+
+        Assert.Equal("2696-000000001", numero);
+        Assert.Null(aviso);
+    }
+
+    [Theory]
+    [InlineData("Orden No.: 26LAURA96-0MARCELA00000001")] // letras del nombre mezcladas con los dígitos
+    [InlineData("Orden No.: 2696-00LAURA")]
+    [InlineData("LAURA MARCELA PEREZ RIOS")]               // el número desapareció
+    public void NumeroTapado_SeUsaElCodigoDeBarras(string linea)
+    {
+        var (numero, aviso) = OrdenCobroParser.LeerNumeroOrden([linea, CodigoBarras]);
+
+        Assert.Equal("2696-000000001", numero);
+        Assert.Null(aviso);
+    }
+
+    [Theory]
+    [InlineData("Orden No.: 26LAURA96-0MARCELA00000001")]
+    [InlineData("Orden No.: 2696-0000")]                   // incompleto: no tiene la forma 1234-123456789
+    public void NumeroTapadoSinCodigoDeBarras_Avisa(string linea)
+    {
+        var (numero, aviso) = OrdenCobroParser.LeerNumeroOrden([linea]);
+
+        Assert.Null(numero);
+        Assert.Equal(OrdenCobroParser.MensajeNumeroIlegible, aviso);
+    }
+
+    [Fact]
+    public void NumeroDistintoDelCodigoDeBarras_AvisaYPrefiereElCodigo()
+    {
+        var (numero, aviso) = OrdenCobroParser.LeerNumeroOrden(["Orden No.: 2696-000000007", CodigoBarras]);
+
+        Assert.Equal("2696-000000001", numero);
+        Assert.Contains("no coincide", aviso);
+    }
+
+    [Fact]
+    public void OrdenCompleta_ConNumeroTapado_LlevaElAviso()
+    {
+        var lineas = new Lineas()
+            .Titulo("ORDEN DE COBRO")
+            .Texto("Orden No.: 26LAURA96-0MARCELA")
+            .Texto("CC 1234567890")
+            .Texto("944301 944301 944301 TERAPIA DE REHABILITACION COGNITIVA (SESION) F067 10")
+            .Lista;
+
+        Assert.True(_lector.TryParse(lineas, out var orden));
+        Assert.Null(orden.NumeroOrden);
+        Assert.NotNull(orden.AvisoNumeroOrden);
     }
 
     [Theory]
@@ -96,6 +158,7 @@ public class OrdenCobroTests
         Assert.True(_lector.TryParse(lineas, out var orden));
         Assert.Equal(TipoOrden.OrdenCobro, orden.Tipo);
         Assert.Matches(new Regex(@"^\d{4}-\d{9}$"), orden.NumeroOrden);
+        Assert.Null(orden.AvisoNumeroOrden); // el número impreso y el del código de barras coinciden
         Assert.NotNull(orden.FechaOrden);
         Assert.NotNull(orden.ValidaHasta);
         Assert.True(orden.ValidaHasta > orden.FechaOrden);

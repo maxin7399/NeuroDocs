@@ -14,7 +14,8 @@ public sealed record LineaPaciente(string Nombre, string? Edad, DocumentoIdentid
     private static readonly Regex Separadores = new(@"\s*[,;]\s*|\s+[-–]\s+", RegexOptions.Compiled);
     private static readonly Regex EdadRegex = new(@"^(\d{1,3})\s*(?:A|AÑOS?|ANOS?)\.?$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex TelefonoRegex = new(@"^(?:TEL[ÉE]?F?O?N?O?S?|CEL(?:ULAR)?)\.?\s*:?\s*(.+)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex Prefijo = new(@"^\s*PACIENTE\s*:?\s*", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // "PACIENTE" y el "R-" que a veces traen los correos de asignación (no significa nada: se copia tal cual al calendario).
+    private static readonly Regex Prefijo = new(@"^\s*(?:PACIENTE\s*:?\s*)?(?:R\s*-\s*)?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public static bool TryLeer(string? texto, out LineaPaciente linea)
     {
@@ -47,8 +48,9 @@ public sealed record LineaPaciente(string Nombre, string? Edad, DocumentoIdentid
     }
 
     /// <summary>"3000000000 / 3100000000": uno o varios números, con lo que los separe.</summary>
-    private static string UnirTelefonos(string? previos, string nuevos)
+    private static string? UnirTelefonos(string? previos, string nuevos)
     {
+        if (!nuevos.Any(char.IsDigit)) return previos; // "TEL:" vacío (a veces el correo llega sin teléfono)
         var numeros = Regex.Matches(nuevos, @"\d[\d\s]{5,}\d").Select(m => Regex.Replace(m.Value, @"\s", ""));
         string texto = string.Join(" / ", numeros);
         if (texto.Length == 0) texto = nuevos.Trim();

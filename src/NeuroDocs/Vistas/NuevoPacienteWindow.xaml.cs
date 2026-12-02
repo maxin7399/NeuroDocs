@@ -42,6 +42,12 @@ public partial class NuevoPacienteWindow : Window
         if (c.FechaPrimeraCita is { } fecha) partes.Add($"inicia el {FormatoFecha.Larga(fecha)}");
         if (c.FranjaHoraria is { } franja) partes.Add(franja);
         VistaPreviaText.Text = "Se registrará: " + string.Join(" · ", partes);
+        if (c.Faltantes is { Count: > 0 } faltan)
+        {
+            string lista = faltan.Count == 1 ? faltan[0] : $"{string.Join(", ", faltan.SkipLast(1))} ni {faltan[^1]}";
+            VistaPreviaText.Text += $"\nEl correo no trae {lista}: búscalo en la historia clínica " +
+                                    "o pídelo, y agrégalo en la ficha del paciente.";
+        }
     }
 
     private void RegistrarButton_Click(object sender, RoutedEventArgs e)

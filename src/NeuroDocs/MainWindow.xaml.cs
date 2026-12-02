@@ -166,6 +166,8 @@ public partial class MainWindow : Window
                 MostrarAviso(TipoAviso.Advertencia, string.Join(Environment.NewLine, advertencias));
             if (orden.TiempoPorDefecto)
                 MostrarEditorTiempo(orden);
+            if (orden.AvisoNumeroOrden is not null)
+                MostrarEditorNumeroOrden(orden);
         }
         catch (Exception ex)
         {
@@ -297,6 +299,42 @@ public partial class MainWindow : Window
     }
 
     private string _lineaTiempoAviso = ""; // la línea del aviso que habla del tiempo de terapia
+
+    // ───────────── Número de la orden de cobro ilegible ─────────────
+
+    private bool _ajustandoNumero;
+
+    /// <summary>
+    /// El portal a veces imprime el nombre del paciente encima del número de la orden. Si tampoco se pudo
+    /// confirmar con el código de barras, el aviso pide escribirlo (o confirmar el que se leyó).
+    /// </summary>
+    private void MostrarEditorNumeroOrden(DatosOrden orden)
+    {
+        _ajustandoNumero = true;
+        NumeroOrdenBox.Text = orden.NumeroOrden ?? "";
+        _ajustandoNumero = false;
+        NumeroOrdenEstadoText.Text = "Formato: 1234-123456789";
+        NumeroOrdenPanel.Visibility = Visibility.Visible;
+    }
+
+    private void NumeroOrdenBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (_ajustandoNumero || _lectura is not { } lectura) return;
+
+        string numero = System.Text.RegularExpressions.Regex.Replace(NumeroOrdenBox.Text, @"\s", "");
+        if (!OrdenCobroParser.FormatoNumeroOrden.IsMatch(numero))
+        {
+            NumeroOrdenEstadoText.Text = "Formato: 1234-123456789";
+            return;
+        }
+
+        // Escrito o confirmado a mano: ya no hay aviso pendiente sobre el número.
+        var orden = lectura.Orden with { NumeroOrden = numero, AvisoNumeroOrden = null };
+        _lectura = (lectura.Paciente, orden, lectura.Firma, lectura.RutaExamen);
+
+        var (_, repetida) = EvaluarEstadoEnBase(lectura.Paciente, orden);
+        NumeroOrdenEstadoText.Text = repetida ?? "✓ Número listo";
+    }
 
     private void VerDatosButton_Click(object sender, RoutedEventArgs e)
     {
@@ -591,6 +629,7 @@ public partial class MainWindow : Window
         AvisoIconoText.Foreground = (Brush)FindResource(claveIcono);
         AvisoText.Text = mensaje;
         TiempoTerapiaPanel.Visibility = Visibility.Collapsed; // solo lo muestra MostrarEditorTiempo
+        NumeroOrdenPanel.Visibility = Visibility.Collapsed;   // solo lo muestra MostrarEditorNumeroOrden
 
         AvisoAccionesPanel.Children.Clear();
         foreach (var (texto, accion) in acciones)
