@@ -138,8 +138,9 @@
                             <ComboBox x:Name="ConservarCombo" DisplayMemberPath="Texto" SelectedValuePath="Valor"/>
                         </StackPanel>
                     </Grid>
-                    <CheckBox x:Name="IncluirDocumentosCheck" Margin="0,14,0,0"
-                              Content="Incluir los documentos (un .zip aparte, ocupa más espacio)"/>
+                    <CheckBox x:Name="IncluirDocumentosCheck" Margin="0,14,0,0">
+                        <TextBlock TextWrapping="Wrap" Text="Incluir los documentos (un .zip aparte, ocupa más espacio)"/>
+                    </CheckBox>
 
                     <WrapPanel Margin="0,16,0,0">
                         <Button x:Name="CopiaAhoraButton" Content="Hacer copia ahora" Margin="0,0,8,6" Click="CopiaAhoraButton_Click"/>
