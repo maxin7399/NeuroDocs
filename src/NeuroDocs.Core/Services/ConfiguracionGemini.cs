@@ -15,22 +15,23 @@ public sealed class ConfiguracionGemini
     public string ApiKey { get; }
     public string Modelo { get; }
 
-    private ConfiguracionGemini(string apiKey, string modelo)
+    public ConfiguracionGemini(string apiKey, string modelo)
     {
         ApiKey = apiKey;
         Modelo = modelo;
     }
 
-    /// <summary>Prioridad: ventana de Configuración y, como respaldo, variables de entorno.</summary>
-    public static ConfiguracionGemini Cargar()
+    /// <summary>
+    /// Usa la clave y el modelo guardados por la app (si los hay) y, como respaldo,
+    /// las variables de entorno GEMINI_API_KEY / GEMINI_MODEL.
+    /// </summary>
+    public static ConfiguracionGemini Crear(string? apiKeyGuardada, string? modeloGuardado)
     {
-        var ajustes = AjustesUsuario.Cargar();
-
-        string apiKey = ajustes.ObtenerApiKey()
+        string apiKey = NoVacia(apiKeyGuardada)
             ?? LeerVariable("GEMINI_API_KEY")
             ?? throw new InvalidOperationException("No hay una clave de Gemini configurada. Ingrésala en Configuración.");
 
-        return new ConfiguracionGemini(apiKey, NoVacia(ajustes.Modelo) ?? LeerVariable("GEMINI_MODEL") ?? ModeloPorDefecto);
+        return new ConfiguracionGemini(apiKey, NoVacia(modeloGuardado) ?? LeerVariable("GEMINI_MODEL") ?? ModeloPorDefecto);
     }
 
     /// <summary>Se lee en cada uso: las instrucciones se pueden ajustar sin reiniciar la app.</summary>

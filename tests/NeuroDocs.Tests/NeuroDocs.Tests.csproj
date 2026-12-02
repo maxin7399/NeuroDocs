@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\NeuroDocs.Core\NeuroDocs.Core.csproj" />
     <ProjectReference Include="..\..\src\NeuroDocs\NeuroDocs.csproj" />
   </ItemGroup>
 

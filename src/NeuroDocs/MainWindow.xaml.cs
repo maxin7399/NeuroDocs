@@ -335,7 +335,7 @@ public partial class MainWindow : Window
         MostrarAviso(TipoAviso.Informacion, "Consultando a Gemini…");
         try
         {
-            var clasificador = new ClasificadorFuncionesGemini(ConfiguracionGemini.Cargar());
+            var clasificador = new ClasificadorFuncionesGemini(AjustesUsuario.CargarGemini(), LectorEvaluacion.LeerTexto);
             var funciones = await clasificador.ClasificarAsync(rutas);
 
             ConservadosTextBox.Text = string.Join(Environment.NewLine, funciones.Conservados);
@@ -667,7 +667,7 @@ public partial class MainWindow : Window
             string? genero = _lectura?.Paciente.Campos.GetValueOrDefault(CamposPaciente.Genero);
             string? diagnostico = _lectura is { } l ? ResolverDiagnostico.Texto(l.Paciente, l.Orden) : null;
 
-            var redactor = new RedactorInformeGemini(ConfiguracionGemini.Cargar());
+            var redactor = new RedactorInformeGemini(AjustesUsuario.CargarGemini());
             var texto = await redactor.RedactarAsync(evoluciones, tipo, genero,
                                                      string.IsNullOrWhiteSpace(diagnostico) ? null : diagnostico);
 

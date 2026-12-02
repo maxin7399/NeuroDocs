@@ -30,10 +30,19 @@ public sealed class ClasificadorFuncionesGemini
     };
 
     private readonly ClienteGemini _cliente;
+    private readonly Func<string, string> _leerTexto;
 
-    public ClasificadorFuncionesGemini(ConfiguracionGemini config) => _cliente = new ClienteGemini(config);
+    /// <param name="leerTexto">
+    /// Convierte a texto los informes que no son PDF ni imagen (.docx, .rtf, .txt). Lo pone quien lo usa:
+    /// la app de escritorio lee los RTF con WPF.
+    /// </param>
+    public ClasificadorFuncionesGemini(ConfiguracionGemini config, Func<string, string> leerTexto)
+    {
+        _cliente = new ClienteGemini(config);
+        _leerTexto = leerTexto;
+    }
 
-    /// <remarks>Llamar desde el hilo de la interfaz: los RTF se leen con WPF.</remarks>
+    /// <remarks>En la app de escritorio, llamar desde el hilo de la interfaz: los RTF se leen con WPF.</remarks>
     public async Task<FuncionesEvaluadas> ClasificarAsync(IReadOnlyList<string> rutas, CancellationToken ct = default)
     {
         if (rutas.Count == 0)
@@ -52,7 +61,7 @@ public sealed class ClasificadorFuncionesGemini
             }
             else
             {
-                string texto = LectorEvaluacion.LeerTexto(ruta);
+                string texto = _leerTexto(ruta);
                 totalBytes += texto.Length * 2L;
                 partes.Add(ClienteGemini.Texto($"Informe \"{Path.GetFileName(ruta)}\":\n{texto}"));
             }

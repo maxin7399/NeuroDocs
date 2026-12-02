@@ -30,6 +30,8 @@ Fuera de esta fase: citas y asistencia, pausas, tiempo de tratamiento, importaci
 
 ## Paso 0 — Separar la biblioteca `NeuroDocs.Core`
 
+> **Hecho** (2026-12-01). `InfoAplicacion` también se quedó en la app (lee la versión del ensamblado del ejecutable). `ClasificadorFuncionesGemini` recibe el lector de informes por parámetro, y `AjustesUsuario.CargarGemini()` reemplaza a `ConfiguracionGemini.Cargar()`.
+
 Mover sin cambiar comportamiento (se conservan los namespaces `NeuroDocs.Models` y `NeuroDocs.Services` para no tocar el resto del código):
 
 | Va a `Core` (multiplataforma) | Se queda en la app WPF (solo Windows) |

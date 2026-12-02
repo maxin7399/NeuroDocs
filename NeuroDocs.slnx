@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/NeuroDocs.Core/NeuroDocs.Core.csproj" />
     <Project Path="src/NeuroDocs/NeuroDocs.csproj" />
   </Folder>
   <Folder Name="/tests/">

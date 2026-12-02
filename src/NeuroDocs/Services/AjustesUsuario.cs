@@ -60,6 +60,13 @@ public sealed class AjustesUsuario
         }
     }
 
+    /// <summary>Configuración de Gemini con lo guardado en Configuración y, como respaldo, las variables de entorno.</summary>
+    public static ConfiguracionGemini CargarGemini()
+    {
+        var ajustes = Cargar();
+        return ConfiguracionGemini.Crear(ajustes.ObtenerApiKey(), ajustes.Modelo);
+    }
+
     public void Guardar()
     {
         Directory.CreateDirectory(Carpeta);
