@@ -14,7 +14,7 @@ public sealed class OrdenCobroParser
 
     // "CC 1234569 NOMBRE APELLIDO ..." (también TI, CE, RC, PA)
     private static readonly Regex DocumentoRegex = new(
-        @"^(?:CC|TI|CE|RC|PA)\s+(\d{5,})\b",
+        @"^(CC|TI|CE|RC|PA)\s+(\d{5,})\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     // "944301 944301 944301 TERAPIA DE REHABILITACION COGNITIVA (SESION) F067 10"
@@ -52,9 +52,10 @@ public sealed class OrdenCobroParser
         var textos = lines.Select(l => l.Text.Trim()).ToList();
         string todo = string.Join(" ", textos);
 
-        string? documento = textos
+        var documentoMatch = textos
             .Select(t => DocumentoRegex.Match(t))
-            .FirstOrDefault(m => m.Success)?.Groups[1].Value;
+            .FirstOrDefault(m => m.Success);
+        string? documento = documentoMatch?.Groups[2].Value;
 
         var procedimiento = textos
             .Select(t => ProcedimientoRegex.Match(t))
@@ -75,7 +76,8 @@ public sealed class OrdenCobroParser
             NumeroOrden: Primero(NumeroOrdenRegex, textos) is { } numero ? Regex.Replace(numero, @"\s", "") : null,
             FechaOrden: LeerFecha(Primero(FechaExpedicionRegex, textos)),
             ValidaHasta: LeerFecha(ValidaHastaRegex.Match(todo) is { Success: true } v ? v.Groups[1].Value : null),
-            TipoCopago: LeerCopago(textos));
+            TipoCopago: LeerCopago(textos),
+            TipoDocumento: documentoMatch?.Groups[1].Value.ToUpperInvariant());
     }
 
     private static string? Primero(Regex regex, IEnumerable<string> textos) =>

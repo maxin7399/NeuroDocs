@@ -26,7 +26,7 @@ public static class ValidadorDocumentos
         if (paciente.Diagnosticos.Count == 0 && orden.Cie10Descripcion is null)
         {
             advertencias.Add(orden.Tipo == TipoOrden.OrdenCobro
-                ? "La historia clínica no trae Impresión Diagnóstica y la orden de cobro solo incluye el código CIE-10. El campo Diagnóstico quedará vacío."
+                ? $"La historia clínica no trae Impresión Diagnóstica y el código CIE-10 de la orden de cobro ({orden.Cie10Codigo ?? "no encontrado"}) no está en la tabla oficial. El campo Diagnóstico quedará vacío."
                 : "No se encontró diagnóstico ni en la historia clínica ni en la orden de servicio.");
         }
 

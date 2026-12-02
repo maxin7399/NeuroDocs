@@ -118,6 +118,8 @@ Las tablas de citas, seguimiento mensual, pendientes y cobro llegan en sus fases
 
 ## Paso 4 — Pacientes
 
+> **Servicios hechos** (2026-12-01): `RegistroPacientes` (Buscar, Sincronizar, RegistrarDesdeCorreo, TryEditar, AplicarDiferencias), `RegistroOrdenes` (registro con detección de órdenes repetidas, lo pendiente del paso 3), `DocumentoIdentidad`, `LineaPaciente` y `LectorCorreoAsignacion`. Cuando un dato solo cambia en mayúsculas o tildes, se guarda la versión mejor escrita sin avisar. El botón «Guardar en la base» y los avisos en pantalla van en el paso 7.
+
 Servicio `RegistroPacientes`:
 
 - `Buscar(texto)`: por nombre o documento, sin importar tildes ni mayúsculas.
