@@ -351,16 +351,21 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="CheckBox">
-                            <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <!-- Rejilla y no StackPanel horizontal: así el texto recibe el ancho disponible y puede partirse en líneas -->
+                            <Grid Background="Transparent">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
                                 <Border x:Name="Caja" Width="20" Height="20" CornerRadius="6" BorderThickness="1.5"
                                         BorderBrush="{StaticResource TextoSecundarioBrush}" Background="{StaticResource FondoBotonBrush}"
-                                        VerticalAlignment="Center">
+                                        VerticalAlignment="Top">
                                     <TextBlock x:Name="Marca" Text="&#xE73E;" FontFamily="{StaticResource FuenteIconos}" FontSize="12"
                                                Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                Visibility="Collapsed"/>
                                 </Border>
-                                <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/>
-                            </StackPanel>
+                                <ContentPresenter Grid.Column="1" Margin="10,1,0,0" VerticalAlignment="Center"/>
+                            </Grid>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="Caja" Property="BorderBrush" Value="{StaticResource AcentoBrush}"/>
@@ -391,14 +396,18 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="RadioButton">
-                            <StackPanel Orientation="Horizontal" Background="Transparent">
-                                <Grid Width="20" Height="20" VerticalAlignment="Center">
+                            <Grid Background="Transparent">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid Width="20" Height="20" VerticalAlignment="Top">
                                     <Ellipse x:Name="Aro" Stroke="{StaticResource TextoSecundarioBrush}" StrokeThickness="1.5"
                                              Fill="{StaticResource FondoBotonBrush}"/>
                                     <Ellipse x:Name="Punto" Width="10" Height="10" Fill="{StaticResource AcentoBrush}" Visibility="Collapsed"/>
                                 </Grid>
-                                <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
-                            </StackPanel>
+                                <ContentPresenter Grid.Column="1" Margin="8,1,0,0" VerticalAlignment="Center"/>
+                            </Grid>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="Aro" Property="Stroke" Value="{StaticResource AcentoBrush}"/>
