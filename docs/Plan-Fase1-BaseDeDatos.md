@@ -158,12 +158,16 @@ Servicio `RegistroPacientes`:
 
 ## Paso 6 — Copias de seguridad
 
+> **Servicio hecho** (2026-12-01): `CopiasSeguridad` (hacer, listar, cuándo toca, podar, validar y restaurar). Restaurar copia el contenido sobre la base abierta y luego aplica las migraciones; la base anterior queda en `copias-restauracion\`. Ajustes y botones en el paso 7.
+
 - Configurable: carpeta de destino (por ejemplo, una carpeta de Google Drive), frecuencia (diaria / semanal / nunca) y cuántas copias conservar (por defecto 8).
 - Qué se copia: la base, con la API de copia en caliente de SQLite (segura aunque esté en uso), en `NeuroDocs-AAAA-MM-DD.db`. Opción «incluir documentos»: además, un `.zip` con la carpeta de documentos.
 - Cuándo: al abrir la app, si ya toca según la frecuencia; y con el botón «Hacer copia ahora».
 - **Restaurar**: se elige una copia, se valida (que abra y tenga el esquema de NeuroDocs), se hace una copia de seguridad de la base actual y se reemplaza. La app avisa que se reiniciará.
 
 ## Paso 6b — Modo de prueba
+
+> **Núcleo hecho** (2026-12-01): `Entorno` (`Real`, `PruebaConCopia`, `PruebaFicticia`, `NombreCopia`, `LimpiarRestos`). En prueba, `CarpetaDocumentos` lee de la carpeta real y escribe solo en la temporal, y no permite mover la carpeta. Un test comprueba con SHA-256 que la base y la carpeta reales no cambian. El botón, la franja y la confirmación van en el paso 7.
 
 Para probar, toquetear o mostrar la app a otra persona sin dejar rastro.
 

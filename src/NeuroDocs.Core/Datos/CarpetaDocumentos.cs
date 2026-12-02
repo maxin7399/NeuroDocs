@@ -16,13 +16,19 @@ public sealed record VerificacionRaiz(int Esperados, int Encontrados)
 /// Expediente en disco: <c>&lt;raíz&gt;\&lt;documento&gt; &lt;Nombre&gt;\&lt;AAAA-MM&gt;\&lt;archivo&gt;</c>.
 /// La base guarda las rutas relativas a la raíz, así que mover la raíz no toca la base.
 /// </summary>
-public sealed class CarpetaDocumentos(string raiz)
+/// <param name="raizSoloLectura">
+/// Modo de prueba: la carpeta real, de la que se leen los documentos que ya existen. Todo lo que se escribe va a
+/// <paramref name="raiz"/> (temporal), así que la carpeta real nunca cambia.
+/// </param>
+public sealed class CarpetaDocumentos(string raiz, string? raizSoloLectura = null)
 {
     /// <summary><c>Documentos\NeuroDocs\Pacientes</c>.</summary>
     public static string RaizPorDefecto { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "NeuroDocs", "Pacientes");
 
     public string Raiz { get; } = Path.GetFullPath(raiz);
+
+    public string? RaizSoloLectura { get; } = raizSoloLectura is null ? null : Path.GetFullPath(raizSoloLectura);
 
     public bool RaizExiste => Directory.Exists(Raiz);
 
@@ -35,9 +41,10 @@ public sealed class CarpetaDocumentos(string raiz)
     /// </summary>
     public string CarpetaPaciente(Paciente paciente)
     {
-        if (RaizExiste)
+        foreach (string r in new[] { Raiz, RaizSoloLectura })
         {
-            var existente = Directory.EnumerateDirectories(Raiz, paciente.Documento + " *").FirstOrDefault();
+            if (r is null || !Directory.Exists(r)) continue;
+            var existente = Directory.EnumerateDirectories(r, paciente.Documento + " *").FirstOrDefault();
             if (existente is not null) return Path.GetFileName(existente);
         }
         return $"{paciente.Documento} {NombreCompacto(paciente.Nombre)}";
@@ -47,14 +54,24 @@ public sealed class CarpetaDocumentos(string raiz)
     public string RutaRelativa(Paciente paciente, string mes, string nombreArchivo) =>
         Path.Combine(CarpetaPaciente(paciente), mes, nombreArchivo);
 
-    public string Absoluta(string rutaRelativa) => Path.Combine(Raiz, rutaRelativa);
+    /// <summary>Dónde leer un documento: la raíz, o la carpeta real si estamos en modo de prueba y solo está allí.</summary>
+    public string Absoluta(string rutaRelativa)
+    {
+        string propia = Path.Combine(Raiz, rutaRelativa);
+        if (RaizSoloLectura is null || File.Exists(propia)) return propia;
+        string real = Path.Combine(RaizSoloLectura, rutaRelativa);
+        return File.Exists(real) ? real : propia;
+    }
 
     public bool Existe(string? rutaRelativa) => rutaRelativa is not null && File.Exists(Absoluta(rutaRelativa));
+
+    /// <summary>Ruta donde escribir: siempre dentro de <see cref="Raiz"/>, nunca en la carpeta de solo lectura.</summary>
+    private string Escritura(string rutaRelativa) => Path.Combine(Raiz, rutaRelativa);
 
     /// <summary>Ruta absoluta donde escribir un documento generado (crea las carpetas). Si ya existe, se reemplaza: un solo archivo por documento.</summary>
     public string PrepararDestino(string rutaRelativa)
     {
-        string absoluta = Absoluta(rutaRelativa);
+        string absoluta = Escritura(rutaRelativa);
         Directory.CreateDirectory(Path.GetDirectoryName(absoluta)!);
         return absoluta;
     }
@@ -66,7 +83,7 @@ public sealed class CarpetaDocumentos(string raiz)
     public string CopiarAlExpediente(string rutaOriginal, Paciente paciente, string mes)
     {
         string carpeta = Path.Combine(CarpetaPaciente(paciente), mes);
-        Directory.CreateDirectory(Absoluta(carpeta));
+        Directory.CreateDirectory(Escritura(carpeta));
         string nombre = Path.GetFileNameWithoutExtension(rutaOriginal);
         string extension = Path.GetExtension(rutaOriginal);
         string huella = Sha256(rutaOriginal);
@@ -74,7 +91,7 @@ public sealed class CarpetaDocumentos(string raiz)
         for (int n = 1; ; n++)
         {
             string relativa = Path.Combine(carpeta, n == 1 ? nombre + extension : $"{nombre} ({n}){extension}");
-            string destino = Absoluta(relativa);
+            string destino = Escritura(relativa);
             if (!File.Exists(destino))
             {
                 File.Copy(rutaOriginal, destino);
@@ -104,6 +121,9 @@ public sealed class CarpetaDocumentos(string raiz)
     {
         string destino = Path.GetFullPath(nuevaRaiz);
         string origen = Raiz;
+
+        if (RaizSoloLectura is not null)
+            return new ResultadoTraspaso(false, 0, "En modo de prueba no se puede mover la carpeta de documentos.");
 
         if (MismaRuta(origen, destino))
             return new ResultadoTraspaso(false, 0, "La carpeta nueva es la misma que la actual.");
