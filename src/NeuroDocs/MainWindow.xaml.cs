@@ -350,7 +350,7 @@ public partial class MainWindow : Window
         bool hayTexto = !string.IsNullOrWhiteSpace(ConservadosTextBox.Text)
                      || !string.IsNullOrWhiteSpace(AlteradosTextBox.Text);
         if (hayTexto &&
-            MessageBox.Show("Esto reemplazará lo que hay en Conservados y Alterados. ¿Continuar?", "Sugerir con IA",
+            Dialogo.Mostrar("Esto reemplazará lo que hay en Conservados y Alterados. ¿Continuar?", "Sugerir con IA",
                             MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             return;
@@ -408,14 +408,14 @@ public partial class MainWindow : Window
         var plan = ConstruirPlan(lectura.Paciente, lectura.Orden, lectura.Firma);
 
         if (plan.Funciones.Conservados.Count == 0 && plan.Funciones.Alterados.Count == 0 &&
-            MessageBox.Show("No hay funciones conservadas ni alteradas. ¿Generar de todas formas?",
+            Dialogo.Mostrar("No hay funciones conservadas ni alteradas. ¿Generar de todas formas?",
                             "Funciones vacías", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;
         }
 
         if (plan.Firma is null &&
-            MessageBox.Show("No se encontró la firma en la historia clínica. ¿Generar el plan sin firma?",
+            Dialogo.Mostrar("No se encontró la firma en la historia clínica. ¿Generar el plan sin firma?",
                             "Firma no encontrada", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;
@@ -629,7 +629,7 @@ public partial class MainWindow : Window
               || !string.IsNullOrWhiteSpace(PlanTextBox.Text);
 
         if (hayListas &&
-            MessageBox.Show("Se quitarán todos los documentos y se borrarán las listas de Conservados y Alterados. ¿Continuar?",
+            Dialogo.Mostrar("Se quitarán todos los documentos y se borrarán las listas de Conservados y Alterados. ¿Continuar?",
                             "Limpiar", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             return;
@@ -735,7 +735,7 @@ public partial class MainWindow : Window
 
         bool hayTexto = !string.IsNullOrWhiteSpace(CondicionTextBox.Text) || !string.IsNullOrWhiteSpace(PlanTextBox.Text);
         if (hayTexto &&
-            MessageBox.Show("Esto reemplazará la Condición actual y el Plan actual. ¿Continuar?", "Sugerir con IA",
+            Dialogo.Mostrar("Esto reemplazará la Condición actual y el Plan actual. ¿Continuar?", "Sugerir con IA",
                             MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             return;
@@ -785,7 +785,7 @@ public partial class MainWindow : Window
         string planActual = PlanTextBox.Text.Trim();
 
         if ((condicion.Length == 0 || planActual.Length == 0) &&
-            MessageBox.Show("La Condición actual o el Plan actual están vacíos. ¿Generar de todas formas?",
+            Dialogo.Mostrar("La Condición actual o el Plan actual están vacíos. ¿Generar de todas formas?",
                             "Informe incompleto", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;

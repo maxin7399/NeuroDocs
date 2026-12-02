@@ -1,0 +1,26 @@
+<Window x:Class="NeuroDocs.Vistas.Dialogo"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="460" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Icon="/Assets/NeuroDocs.ico"
+        FontFamily="{StaticResource FuenteApp}" FontSize="13.5"
+        Background="{StaticResource FondoTarjetaBrush}" Foreground="{StaticResource TextoPrincipalBrush}">
+    <!-- Reemplaza al MessageBox de Windows para que las preguntas y avisos tengan el diseño de la app -->
+    <StackPanel>
+        <Grid Margin="24,22,24,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="IconoFondo" Width="40" Height="40" CornerRadius="20" Margin="0,0,16,0" VerticalAlignment="Top">
+                <TextBlock x:Name="IconoText" Style="{StaticResource IconoStyle}" FontSize="18"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock x:Name="TituloText" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <TextBlock x:Name="MensajeText" TextWrapping="Wrap" LineHeight="20"/>
+            </StackPanel>
+        </Grid>
+        <StackPanel x:Name="BotonesPanel" Orientation="Horizontal" HorizontalAlignment="Right" Margin="24,22,24,20"/>
+    </StackPanel>
+</Window>

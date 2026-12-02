@@ -34,7 +34,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"No se pudo abrir la base de datos de pacientes:\n{ex.Message}", "NeuroDocs",
+            Dialogo.Mostrar($"No se pudo abrir la base de datos de pacientes:\n{ex.Message}", "NeuroDocs",
                             MessageBoxButton.OK, MessageBoxImage.Error);
             Application.Current.Shutdown();
             return;

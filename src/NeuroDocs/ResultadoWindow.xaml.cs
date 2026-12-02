@@ -1,5 +1,6 @@
 ﻿using System.Runtime.InteropServices;
 using System.Windows;
+using NeuroDocs.Vistas;
 
 namespace NeuroDocs;
 
@@ -25,7 +26,7 @@ public partial class ResultadoWindow : Window
         catch (COMException)
         {
             // Otra aplicación tiene el portapapeles bloqueado; ocurre de vez en cuando en Windows.
-            MessageBox.Show("No se pudo copiar. Intenta de nuevo.", "NeuroDocs",
+            Dialogo.Mostrar("No se pudo copiar. Intenta de nuevo.", "NeuroDocs",
                             MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

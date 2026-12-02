@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using NeuroDocs.Vistas;
 using Microsoft.Win32;
 using NeuroDocs.Datos;
 using NeuroDocs.Services;
@@ -124,10 +125,10 @@ public partial class ConfiguracionWindow : Window
 
         if (CopiasSeguridad.Validar(dialogo.FileName) is { } error)
         {
-            MessageBox.Show(error, "Restaurar", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Dialogo.Mostrar(error, "Restaurar", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        if (MessageBox.Show(
+        if (Dialogo.Mostrar(
                 $"Los pacientes, órdenes y documentos registrados volverán a como estaban en «{Path.GetFileName(dialogo.FileName)}». " +
                 "Antes se guarda una copia de la base actual. Los archivos de la carpeta de documentos no se tocan.\n\n" +
                 "NeuroDocs se reiniciará. ¿Continuar?",
@@ -139,11 +140,11 @@ public partial class ConfiguracionWindow : Window
         var resultado = new CopiasSeguridad(_entornoReal.BaseDatos, null).Restaurar(dialogo.FileName);
         if (!resultado.Exito)
         {
-            MessageBox.Show(resultado.Error, "Restaurar", MessageBoxButton.OK, MessageBoxImage.Error);
+            Dialogo.Mostrar(resultado.Error, "Restaurar", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
 
-        MessageBox.Show($"Copia restaurada. La base anterior quedó guardada en:\n{resultado.CopiaPrevia}\n\nNeuroDocs se reiniciará.",
+        Dialogo.Mostrar($"Copia restaurada. La base anterior quedó guardada en:\n{resultado.CopiaPrevia}\n\nNeuroDocs se reiniciará.",
                         "Restaurar", MessageBoxButton.OK, MessageBoxImage.Information);
         if (Environment.ProcessPath is { } exe) Process.Start(exe);
         Application.Current.Shutdown();
@@ -156,7 +157,7 @@ public partial class ConfiguracionWindow : Window
 
         var carpeta = _entornoReal.Documentos;
         int archivos = carpeta.RaizExiste ? Directory.GetFiles(carpeta.Raiz, "*", SearchOption.AllDirectories).Length : 0;
-        if (MessageBox.Show(
+        if (Dialogo.Mostrar(
                 $"Se moverán {archivos} archivo(s) a:\n{dialogo.FolderName}\n\nCada archivo se comprueba después de copiarlo; " +
                 "la carpeta anterior se borra solo si todo salió bien. ¿Continuar?",
                 "Mover documentos", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
@@ -251,7 +252,7 @@ public partial class ConfiguracionWindow : Window
     {
         if (ModeloIngresado.Length == 0)
         {
-            MessageBox.Show("Escribe o selecciona un modelo.", "Configuración",
+            Dialogo.Mostrar("Escribe o selecciona un modelo.", "Configuración",
                             MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -285,7 +286,7 @@ public partial class ConfiguracionWindow : Window
         }
         catch (IOException ex)
         {
-            MessageBox.Show($"No se pudo guardar la configuración:\n{ex.Message}", "Error",
+            Dialogo.Mostrar($"No se pudo guardar la configuración:\n{ex.Message}", "Error",
                             MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }

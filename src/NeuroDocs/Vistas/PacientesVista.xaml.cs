@@ -76,7 +76,7 @@ public partial class PacientesVista : UserControl
         if (ListaPacientes.SelectedItem is not FilaPaciente fila) return;
         if (_paciente?.Id == fila.Paciente.Id && FichaPanel.Visibility == Visibility.Visible) return;
 
-        if (HayCambios() && MessageBox.Show("Hay cambios sin guardar en la ficha. ¿Descartarlos?", "Pacientes",
+        if (HayCambios() && Dialogo.Mostrar("Hay cambios sin guardar en la ficha. ¿Descartarlos?", "Pacientes",
                                             MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             ListaPacientes.SelectedItem = ((IEnumerable<FilaPaciente>)ListaPacientes.ItemsSource).FirstOrDefault(f => f.Paciente.Id == _paciente?.Id);
