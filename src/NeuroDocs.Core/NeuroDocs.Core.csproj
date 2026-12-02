@@ -18,6 +18,8 @@
   <ItemGroup>
     <!-- Migraciones de la base: se leen como recursos "Migraciones.001_inicial.sql" -->
     <EmbeddedResource Include="Datos\Migraciones\*.sql" LogicalName="Migraciones.%(Filename)%(Extension)" />
+    <!-- Tabla CIE-10 oficial de SISPRO (pública): ver Services/Cie10.cs -->
+    <EmbeddedResource Include="Datos\cie10-sispro.tsv" LogicalName="Cie10.tsv" />
   </ItemGroup>
 
   <ItemGroup>

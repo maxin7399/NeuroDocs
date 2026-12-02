@@ -1,5 +1,6 @@
 using Dapper;
 using Microsoft.Data.Sqlite;
+using NeuroDocs.Services;
 
 namespace NeuroDocs.Datos;
 
@@ -79,7 +80,10 @@ public sealed class BaseDatos
 
         var pendientes = migraciones.Where(m => m.Version > versionAnterior).ToList();
         if (pendientes.Count == 0)
+        {
+            CargarCie10(conexion);
             return new InicioBaseDatos(versionAnterior, versionAnterior, null);
+        }
 
         string? copia = versionAnterior > 0 ? CopiarAntesDeMigrar(conexion, versionAnterior) : null;
 
@@ -102,7 +106,32 @@ public sealed class BaseDatos
             }
         }
 
+        CargarCie10(conexion);
         return new InicioBaseDatos(versionAnterior, VersionActual(conexion), copia);
+    }
+
+    /// <summary>
+    /// Llena la tabla <c>cie10</c> con la tabla oficial incrustada. Se repite solo cuando cambia
+    /// <see cref="Cie10.VersionTabla"/> (se guarda en <c>PRAGMA user_version</c>).
+    /// </summary>
+    private static void CargarCie10(SqliteConnection conexion)
+    {
+        if (conexion.ExecuteScalar<int>("PRAGMA user_version;") == Cie10.VersionTabla) return;
+
+        using var transaccion = conexion.BeginTransaction();
+        using var comando = conexion.CreateCommand();
+        comando.Transaction = transaccion;
+        comando.CommandText = "INSERT OR REPLACE INTO cie10 (codigo, descripcion) VALUES ($codigo, $descripcion);";
+        var codigo = comando.Parameters.Add("$codigo", SqliteType.Text);
+        var descripcion = comando.Parameters.Add("$descripcion", SqliteType.Text);
+        foreach (var (c, d) in Cie10.Todos)
+        {
+            codigo.Value = c;
+            descripcion.Value = d;
+            comando.ExecuteNonQuery();
+        }
+        conexion.Execute($"PRAGMA user_version = {Cie10.VersionTabla};", transaction: transaccion);
+        transaccion.Commit();
     }
 
     public static int VersionActual(SqliteConnection conexion) =>

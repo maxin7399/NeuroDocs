@@ -63,7 +63,8 @@ public class LectorOrdenTests
         Assert.Equal(TipoOrden.OrdenCobro, orden.Tipo);
         Assert.Equal("1234569", orden.NumeroDocumento);
         Assert.Equal("F067", orden.Cie10Codigo);
-        Assert.Null(orden.Cie10Descripcion);
+        // La orden de cobro no trae la descripción: sale de la tabla oficial.
+        Assert.Equal("TRASTORNO COGNOSCITIVO LEVE", orden.Cie10Descripcion);
         Assert.Equal(9, orden.CantidadAutorizada);
         Assert.Equal(10, orden.SesionesMensuales);
         Assert.Equal(3, orden.Meses);

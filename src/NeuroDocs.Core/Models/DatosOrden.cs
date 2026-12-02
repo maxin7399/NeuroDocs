@@ -10,4 +10,8 @@ public sealed record DatosOrden(
     string? Cie10Codigo,
     string? Cie10Descripcion,
     int? CantidadAutorizada = null,
-    bool TiempoPorDefecto = false);
+    bool TiempoPorDefecto = false,
+    string? NumeroOrden = null,          // orden de cobro: "2696-000000001"
+    DateOnly? FechaOrden = null,         // orden de cobro: fecha de expedición
+    DateOnly? ValidaHasta = null,        // orden de cobro: "ESTE DOCUMENTO ES VÁLIDO HASTA …"
+    string? TipoCopago = null);          // orden de cobro: EXENTO, 11.5, 17.3 o 23

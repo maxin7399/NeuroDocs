@@ -98,12 +98,16 @@ Las tablas de citas, seguimiento mensual, pendientes y cobro llegan en sus fases
 
 ## Paso 2 — Diccionario CIE-10
 
+> **Hecho** (2026-12-01). Tabla oficial de SISPRO completa (12.634 códigos, actualizada el 22/10/2026) en `Datos/cie10-sispro.tsv`. Se carga en la base al inicializarla y se vuelve a cargar solo si cambia `Cie10.VersionTabla`. La orden de cobro ya trae la descripción desde la tabla.
+
 - Datos: tabla oficial de MinSalud (SISPRO, «Tabla de referencia CIE10», pública), convertida a CSV e incrustada en `Core`; se carga en `cie10` en la primera migración. Mientras no la tengamos, sirven los 246 códigos del Excel del profesional.
 - `Cie10.Normalizar("F06.7") == "F067"` (el Excel tenía ambas formas, y por eso salía «Código no registrado»).
 - `ResolverDiagnostico`: si el ECC no trae Impresión Diagnóstica y la orden es de cobro (solo trae el código), se usa la descripción del diccionario. Hoy ese caso deja el diagnóstico vacío.
 - Tests: normalización, búsqueda y el caso de la orden de cobro sin descripción.
 
 ## Paso 3 — Número y fecha de la orden de cobro
+
+> **Lectura hecha** (2026-12-01): número, fecha de expedición (AAAA/MM/DD o AA/MM/DD), vigencia («válido hasta») y tipo de copago («Tipo de Cobro» / «Porcentaje de Copago»), probados con una orden real de `muestras/`. La detección de órdenes repetidas va con el registro de pacientes (paso 4). **Para el profesional:** en esa orden la fecha de expedición (mayo) no coincide con el mes de uso (octubre); posiblemente la primera orden de un ciclo se expide antes. La regla del día 20 queda como propuesta editable hasta que lo confirme.
 
 - `OrdenCobroParser` extrae `Orden No.: 2696-000000001` y la fecha (`26/11/23` = 23 de noviembre de 2026, formato AA/MM/DD). `DatosOrden` gana `NumeroOrden` y `FechaOrden`.
 - **Mes de la orden:** se propone el mes siguiente si la orden se emitió desde el día 20 (se piden el 20 para el mes siguiente) y el mismo mes si no; siempre editable. *Pendiente de confirmar con el profesional.*
