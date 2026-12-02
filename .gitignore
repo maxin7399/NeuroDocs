@@ -486,6 +486,9 @@ $RECYCLE.BIN/
 *.docx
 !src/NeuroDocs/Plantillas/*.docx
 muestras/
+# Excel de seguimiento real del profesional (nombres, documentos, diagnósticos)
+base de seguimiento/
+*.xlsx
 # Paquetes generados por publicar.ps1
 publish/
 # Contiene la firma real del profesional: no se versiona (respaldarla aparte)
