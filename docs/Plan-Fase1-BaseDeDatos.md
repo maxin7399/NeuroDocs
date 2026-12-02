@@ -187,6 +187,8 @@ Para probar, toquetear o mostrar la app a otra persona sin dejar rastro.
 
 ## Paso 7 — Pantallas
 
+> **Hecho** (2026-12-01), disposición B elegida por el usuario: menú lateral morado (Pacientes, Plan, Informe; Configuración abajo) que crecerá con Seguimiento y Cobro; barra con Bloquear, Modo de prueba y Limpiar. Pacientes = lista con buscador + ficha con pestañas Datos / Órdenes / Documentos, «Nuevo plan» y «Nuevo informe» que cargan los PDF del expediente, «Copiar resumen» y «Carpeta». En Plan/Informe, el resumen del paciente muestra «Paciente nuevo / Ya registrado / N datos distintos» y «Guardar en la base»; la orden repetida sale en rojo al leerla. Generar guarda en el expediente (sin «Guardar como») y el aviso ofrece Abrir / Mostrar en la carpeta / Guardar copia en… (y Revisar datos si hay diferencias). Configuración suma Documentos (mover carpeta con progreso) y Copias de seguridad (carpeta, frecuencia, conservar, zip, hacer ahora, restaurar). Modo de prueba: botón en la barra, ventana para elegir copia o ficticios y franja ámbar. Responsive: probado en 1920×1080, 1536×864 (1080 al 125 %) y 1366×768.
+
 - **Modo «Pacientes»** en la barra superior, junto a Plan e Informe, con la misma estética (tarjetas, píldoras, paleta Lavanda):
   - lista con buscador (nombre o documento) y estado (activo / alta);
   - **ficha del paciente**: todos los datos editables (lo editado a mano se marca), sus órdenes (con aviso de repetidas), sus documentos (abrir PDF o Word, abrir carpeta) y el botón **Copiar resumen** (como el texto de la «Ficha individual» del Excel);
