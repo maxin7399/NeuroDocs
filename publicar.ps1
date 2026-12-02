@@ -34,6 +34,15 @@ INSTALACIÓN
 2. Descomprimir la carpeta en un lugar fijo, por ejemplo Documentos.
 3. Clic derecho sobre NeuroDocs.exe > Enviar a > Escritorio (crear acceso directo).
 4. Abrir NeuroDocs > Configuración > pegar la clave de Gemini > Probar conexión > Guardar.
+5. En Configuración > Copias de seguridad, elegir una carpeta (por ejemplo una de Google Drive)
+   para que NeuroDocs guarde una copia de los pacientes cada semana.
+
+DÓNDE QUEDA LA INFORMACIÓN
+- Pacientes, órdenes y registro de documentos: en la base de NeuroDocs, fuera de esta carpeta
+  (%AppData%\NeuroDocs). Actualizar la aplicación no la borra.
+- Planes, informes y PDF de cada paciente: Documentos\NeuroDocs\Pacientes, una carpeta por
+  paciente y una subcarpeta por mes. Se puede mover a otra carpeta desde Configuración.
+- Modo de prueba (botón en la barra superior): para probar o mostrar la app sin guardar nada.
 
 REQUISITOS
 - Windows 10 u 11.
@@ -41,7 +50,7 @@ REQUISITOS
 
 ACTUALIZAR A UNA VERSIÓN NUEVA
 Cerrar NeuroDocs, borrar la carpeta anterior y descomprimir la nueva en el mismo lugar.
-La configuración (clave de Gemini y modelo) se conserva.
+La configuración, los pacientes y sus documentos se conservan.
 
 No modificar, mover ni borrar los archivos de la carpeta: la aplicación los necesita junto a NeuroDocs.exe.
 "@ | Set-Content (Join-Path $carpeta "LEEME.txt") -Encoding UTF8

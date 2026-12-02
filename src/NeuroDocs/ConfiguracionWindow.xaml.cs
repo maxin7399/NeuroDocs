@@ -140,7 +140,7 @@ public partial class ConfiguracionWindow : Window
         var resultado = new CopiasSeguridad(_entornoReal.BaseDatos, null).Restaurar(dialogo.FileName);
         if (!resultado.Exito)
         {
-            Dialogo.Mostrar(resultado.Error, "Restaurar", MessageBoxButton.OK, MessageBoxImage.Error);
+            Dialogo.Mostrar(resultado.Error ?? "No se pudo restaurar la copia.", "Restaurar", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
 
