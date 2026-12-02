@@ -34,7 +34,7 @@ Respuestas del profesional del 1 y 2 de diciembre de 2026 (dos cuestionarios en 
 **Órdenes**
 - La orden de cobro se pide el día 20 para el mes siguiente y se descarga cuando esté lista. Se pueden pedir **hasta 2 en un mes** si administración lo requiere (dos órdenes en el mismo mes no es error; un número repetido sí). La primera orden de un tratamiento puede expedirse mucho antes de empezar.
 - Solicitud de la orden (sin solicitar / en trámite / descargada): a veces la olvida y la pide de urgencia → aviso desde el día 20.
-- Número de orden ilegible (el nombre impreso encima). **Hecho (sin versión publicada):** el número también viene bajo el código de barras (`(91)00` + 4 dígitos + `0` + 9 dígitos + 5 dígitos, comprobado en dos órdenes reales). `OrdenCobroParser` lo usa si el impreso está tapado; si no hay ninguno con la forma `1234-123456789`, o no coinciden, avisa en amarillo y deja escribirlo en el aviso (se comprueba al instante si está repetido).
+- Número de orden ilegible (el nombre impreso encima). **Hecho (1.5.2):** el número también viene bajo el código de barras: campo `(91)` = prefijo en 6 dígitos + número en 10 + 5 dígitos, con ceros a la izquierda (comprobado en dos órdenes reales). Los números no tienen largo fijo: en el Excel hay prefijos de 2, 4 y 6 dígitos (`54-187418602`, `2696-443667602`, `141388-13992302`). `OrdenCobroParser` usa el código de barras si el impreso está tapado; si no hay ninguno con forma de número de orden, o no coinciden, avisa en amarillo y deja escribirlo en el aviso (se comprueba al instante si está repetido).
 
 **Copago**
 - Una vez al mes, si el paciente tiene copago; el porcentaje lo fija la EPS en la orden de ese mes (puede variar). Porcentajes: 11,5 %, 17,3 % y **23 %** (no 21 %).

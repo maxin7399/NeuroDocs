@@ -74,16 +74,25 @@ public class OrdenCobroTests
         Assert.Null(orden.TipoCopago);
     }
 
+    [Fact]
+    public void CopagoDesconocido_Avisa()
+    {
+        Assert.True(_lector.TryParse(Orden("2026/11/23", "COPAGO", "21"), out var orden));
+        var paciente = new DatosPaciente(new Dictionary<string, string>(), ["Diagnóstico de prueba"]);
+
+        Assert.Contains(ValidadorDocumentos.Validar(paciente, orden), a => a.Contains("copago de 21 %"));
+    }
+
     // ───── Número ilegible: el nombre del paciente impreso encima del número ─────
 
-    private const string CodigoBarras = "(91)002696000000000100008(92)001000001234567890(93)20270104";
+    private const string CodigoBarras = "(91)002696010000000100008(92)001000001234567890(93)20270104";
 
     [Fact]
     public void NumeroYCodigoDeBarrasCoinciden_SinAviso()
     {
-        var (numero, aviso) = OrdenCobroParser.LeerNumeroOrden(["Orden No.: 2696-000000001", CodigoBarras]);
+        var (numero, aviso) = OrdenCobroParser.LeerNumeroOrden(["Orden No.: 2696-100000001", CodigoBarras]);
 
-        Assert.Equal("2696-000000001", numero);
+        Assert.Equal("2696-100000001", numero);
         Assert.Null(aviso);
     }
 
@@ -95,13 +104,13 @@ public class OrdenCobroTests
     {
         var (numero, aviso) = OrdenCobroParser.LeerNumeroOrden([linea, CodigoBarras]);
 
-        Assert.Equal("2696-000000001", numero);
+        Assert.Equal("2696-100000001", numero);
         Assert.Null(aviso);
     }
 
     [Theory]
     [InlineData("Orden No.: 26LAURA96-0MARCELA00000001")]
-    [InlineData("Orden No.: 2696-0000")]                   // incompleto: no tiene la forma 1234-123456789
+    [InlineData("Orden No.: 2696-0000")]                   // incompleto: muy pocos dígitos tras el guion
     public void NumeroTapadoSinCodigoDeBarras_Avisa(string linea)
     {
         var (numero, aviso) = OrdenCobroParser.LeerNumeroOrden([linea]);
@@ -113,10 +122,21 @@ public class OrdenCobroTests
     [Fact]
     public void NumeroDistintoDelCodigoDeBarras_AvisaYPrefiereElCodigo()
     {
-        var (numero, aviso) = OrdenCobroParser.LeerNumeroOrden(["Orden No.: 2696-000000007", CodigoBarras]);
+        var (numero, aviso) = OrdenCobroParser.LeerNumeroOrden(["Orden No.: 2696-100000007", CodigoBarras]);
 
-        Assert.Equal("2696-000000001", numero);
+        Assert.Equal("2696-100000001", numero);
         Assert.Contains("no coincide", aviso);
+    }
+
+    [Theory]
+    [InlineData("Orden No.: 141388-13992302", "(91)141388001399230200008", "141388-13992302")] // prefijo de 6 dígitos
+    [InlineData("Orden No.: 54-187418602", "(91)000054018741860200008", "54-187418602")]       // prefijo de 2 dígitos
+    [InlineData("Orden No.: 2840-10397702", "(91)002840001039770200008", "2840-10397702")]     // 8 dígitos tras el guion
+    public void NumerosDeOtrosLargos(string linea, string barras, string esperado)
+    {
+        Assert.Equal((esperado, (string?)null), OrdenCobroParser.LeerNumeroOrden([linea, barras]));
+        Assert.Equal((esperado, (string?)null), OrdenCobroParser.LeerNumeroOrden([barras])); // número tapado
+        Assert.Equal((esperado, (string?)null), OrdenCobroParser.LeerNumeroOrden([linea]));  // sin código de barras
     }
 
     [Fact]

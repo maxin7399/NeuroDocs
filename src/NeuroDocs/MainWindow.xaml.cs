@@ -313,7 +313,7 @@ public partial class MainWindow : Window
         _ajustandoNumero = true;
         NumeroOrdenBox.Text = orden.NumeroOrden ?? "";
         _ajustandoNumero = false;
-        NumeroOrdenEstadoText.Text = "Formato: 1234-123456789";
+        NumeroOrdenEstadoText.Text = "Ejemplo: 2696-443667602";
         NumeroOrdenPanel.Visibility = Visibility.Visible;
     }
 
@@ -324,7 +324,7 @@ public partial class MainWindow : Window
         string numero = System.Text.RegularExpressions.Regex.Replace(NumeroOrdenBox.Text, @"\s", "");
         if (!OrdenCobroParser.FormatoNumeroOrden.IsMatch(numero))
         {
-            NumeroOrdenEstadoText.Text = "Formato: 1234-123456789";
+            NumeroOrdenEstadoText.Text = "Ejemplo: 2696-443667602";
             return;
         }
 

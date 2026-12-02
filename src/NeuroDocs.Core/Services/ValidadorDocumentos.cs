@@ -34,6 +34,9 @@ public static class ValidadorDocumentos
             advertencias.Add(MensajeTiempoPorDefecto);
         if (orden.AvisoNumeroOrden is { } avisoNumero)
             advertencias.Add(avisoNumero);
+        if (orden.TipoCopago is { } copago && !OrdenCobroParser.CopagoConocido(copago))
+            advertencias.Add($"La orden trae un copago de {copago} %, que no está entre los conocidos (11,5, 17,3 y 23 %). " +
+                             "No se guardará en la ficha del paciente: revísalo.");
         return advertencias;
     }
 

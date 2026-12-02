@@ -23,18 +23,20 @@ public sealed class OrdenCobroParser
         @"^\d{6}\s+\d{6}\s+\d{6}\s+.+\s([A-Z]\d{2,3}[A-Z0-9]*)\s+(\d+)$",
         RegexOptions.Compiled);
 
-    // "Orden No.: 2696-000000001": el número que la EPS paga una sola vez
+    // "Orden No.: 2696-000000001": el número que la EPS paga una sola vez.
+    // El prefijo no siempre tiene 4 dígitos: en el Excel del profesional hay 54-187418602 y 141388-13992302.
     private static readonly Regex NumeroOrdenRegex = new(
-        @"Orden\s*N[oº°]\.?\s*:?\s*(\d{3,5}\s*-\s*\d{5,})",
+        @"Orden\s*N[oº°]\.?\s*:?\s*(\d{1,6}\s*-\s*\d{5,10})(?!\d)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    /// <summary>Forma de todos los números de orden vistos: 4 dígitos, guion, 9 dígitos.</summary>
-    public static readonly Regex FormatoNumeroOrden = new(@"^\d{4}-\d{9}$", RegexOptions.Compiled);
+    /// <summary>Formas vistas: prefijo de 1 a 6 dígitos, guion, 6 a 10 dígitos (2696-443667602, 141388-13992302).</summary>
+    public static readonly Regex FormatoNumeroOrden = new(@"^\d{1,6}-\d{6,10}$", RegexOptions.Compiled);
 
-    // Texto bajo el código de barras: "(91)002696044366760200008(92)…" = 00 + 2696 + 0 + 443667602 + 00008.
+    // Texto bajo el código de barras, campo (91) de ancho fijo: prefijo en 6 dígitos + número en 10 + 5 dígitos.
+    // "(91)002698038331330200008" = 002698 + 0383313302 + 00008 → 2698-383313302 (comprobado en dos órdenes reales).
     // A veces el portal imprime el nombre del paciente encima del número; el código de barras no se tapa.
     private static readonly Regex NumeroCodigoBarrasRegex = new(
-        @"\(91\)\s*00(\d{4})0(\d{9})\d{5}\b", RegexOptions.Compiled);
+        @"\(91\)(\d{6})(\d{10})\d{5}(?!\d)", RegexOptions.Compiled);
 
     public const string MensajeNumeroIlegible =
         "No se pudo leer el número de la orden de cobro. Escríbelo tal como aparece en la página de SURA: " +
@@ -58,6 +60,9 @@ public sealed class OrdenCobroParser
 
     /// <summary>Porcentajes de copago vigentes (ver la tabla del Excel de seguimiento).</summary>
     private static readonly string[] PorcentajesCopago = ["11.5", "17.3", "23"];
+
+    /// <summary>EXENTO o uno de los porcentajes vigentes (los únicos que acepta la ficha del paciente).</summary>
+    public static bool CopagoConocido(string copago) => copago == "EXENTO" || PorcentajesCopago.Contains(copago);
 
     public DatosOrden Parse(IReadOnlyList<PdfLine> lines)
     {
@@ -96,7 +101,7 @@ public sealed class OrdenCobroParser
 
     /// <summary>
     /// El número impreso junto a «Orden No.» y, de respaldo, el del texto del código de barras.
-    /// Si no hay ninguno con la forma 1234-123456789, o los dos no coinciden, devuelve un aviso para revisarlo a mano.
+    /// Si no hay ninguno con forma de número de orden (ver <see cref="FormatoNumeroOrden"/>), o los dos no coinciden, devuelve un aviso para revisarlo a mano.
     /// </summary>
     internal static (string? Numero, string? Aviso) LeerNumeroOrden(IReadOnlyList<string> textos)
     {
@@ -104,7 +109,7 @@ public sealed class OrdenCobroParser
         if (impreso is not null && !FormatoNumeroOrden.IsMatch(impreso)) impreso = null;
 
         string? barras = textos.Select(t => NumeroCodigoBarrasRegex.Match(Regex.Replace(t, @"\s", "")))
-            .FirstOrDefault(m => m.Success) is { } b ? $"{b.Groups[1].Value}-{b.Groups[2].Value}" : null;
+            .FirstOrDefault(m => m.Success) is { } b ? $"{SinCeros(b.Groups[1].Value)}-{SinCeros(b.Groups[2].Value)}" : null;
 
         return (impreso, barras) switch
         {
@@ -116,6 +121,8 @@ public sealed class OrdenCobroParser
                           "Revísalo en la página de SURA."),
         };
     }
+
+    private static string SinCeros(string digitos) => digitos.TrimStart('0') is { Length: > 0 } s ? s : "0";
 
     private static string? Primero(Regex regex, IEnumerable<string> textos) =>
         textos.Select(t => regex.Match(t)).FirstOrDefault(m => m.Success)?.Groups[1].Value;
