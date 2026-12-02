@@ -24,7 +24,8 @@ public sealed record OrdenGuardada(
 public sealed class RegistroOrdenes(BaseDatos baseDatos)
 {
     /// <param name="mes">Mes al que corresponde (día 1). Si es nulo, en la orden de cobro se propone según la fecha de expedición.</param>
-    public ResultadoOrden Registrar(long pacienteId, DatosOrden orden, DateOnly? mes, AutorCambio autor)
+    /// <param name="documentoId">El PDF de la orden ya copiado al expediente (ver <see cref="RegistroDocumentos"/>).</param>
+    public ResultadoOrden Registrar(long pacienteId, DatosOrden orden, DateOnly? mes, AutorCambio autor, long? documentoId = null)
     {
         string tipo = orden.Tipo == TipoOrden.OrdenCobro ? "COBRO" : "CUPS";
         mes ??= orden.Tipo == TipoOrden.OrdenCobro && orden.FechaOrden is { } fecha ? MesDeOrden.Proponer(fecha) : null;
@@ -65,8 +66,8 @@ public sealed class RegistroOrdenes(BaseDatos baseDatos)
         }
 
         long nuevaId = c.ExecuteScalar<long>("""
-            INSERT INTO ordenes (paciente_id, tipo, numero, fecha_orden, mes, sesiones_mes, meses, cantidad_autorizada, cie10)
-            VALUES (@pacienteId, @tipo, @NumeroOrden, @fechaOrden, @claveMes, @SesionesMensuales, @Meses, @CantidadAutorizada, @cie10)
+            INSERT INTO ordenes (paciente_id, tipo, numero, fecha_orden, mes, sesiones_mes, meses, cantidad_autorizada, cie10, documento_id)
+            VALUES (@pacienteId, @tipo, @NumeroOrden, @fechaOrden, @claveMes, @SesionesMensuales, @Meses, @CantidadAutorizada, @cie10, @documentoId)
             RETURNING id;
             """,
             new
@@ -79,6 +80,7 @@ public sealed class RegistroOrdenes(BaseDatos baseDatos)
                 Meses = orden.TiempoPorDefecto ? null : orden.Meses,
                 orden.CantidadAutorizada,
                 cie10 = Cie10.Normalizar(orden.Cie10Codigo),
+                documentoId,
             }, tx);
 
         RegistroCambios.Registrar(c, tx, autor, "ordenes", nuevaId, null, null,

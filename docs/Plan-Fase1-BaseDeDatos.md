@@ -147,6 +147,8 @@ Servicio `RegistroPacientes`:
 
 ## Paso 5 — Carpeta de documentos
 
+> **Servicios hechos** (2026-12-01): `CarpetaDocumentos` (rutas, copia de los PDF de origen sin duplicar, traspaso verificado, reconocer la carpeta movida por fuera) y `RegistroDocumentos`. La carpeta del paciente se busca por número de documento, así que corregir el nombre no rompe las rutas. El ajuste de la carpeta, el aviso con Abrir / Mostrar / Guardar copia y la conexión con la generación van en el paso 7.
+
 - Carpeta raíz configurable; por defecto `Documentos\NeuroDocs\Pacientes`.
 - Estructura: `<raíz>\<documento> <Nombre>\<AAAA-MM>\<archivo>`, por ejemplo `1234567890 LauraMarcelaPerezRios\2026-11\LauraMarcelaPerezRiosPlanRehaNoviembre2026.pdf`.
 - **Al generar** un plan o un informe se guarda **un solo archivo**, en la carpeta del paciente, y se registra en `documentos` con su texto (conservadas/alteradas o condición/plan) y su origen (Gemini o a mano). El cuadro «Guardar como» de hoy desaparece: el aviso final ofrece **Abrir**, **Mostrar en la carpeta** y **Guardar copia en…** (copia suelta para enviar o dejar en otro lado; la app no la sigue).
