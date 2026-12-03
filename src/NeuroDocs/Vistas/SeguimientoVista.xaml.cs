@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Globalization;
 using System.Text;
 using System.Windows;
@@ -364,9 +365,92 @@ public partial class SeguimientoVista : UserControl
     private void WhatsApp_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string telefono }) return;
+        string numero = $"{telefono[..3]} {telefono[3..6]} {telefono[6..]}";
+        if (!ConfirmacionContrasena.Pedir("Abrir WhatsApp",
+                $"Se abrirá el chat de WhatsApp de {_elegido?.Nombre ?? "este paciente"} ({numero}).",
+                "Abrir WhatsApp", peligro: false, out _,
+                nota: "WhatsApp está fuera de NeuroDocs: lo que escribas o envíes allí ya no lo protege la contraseña de la app. " +
+                      "Revisa que el número sea el del paciente antes de escribir.",
+                nivelNota: ConfirmacionContrasena.Nota.Advertencia))
+            return;
         try { Process.Start(new ProcessStartInfo($"https://wa.me/57{telefono}") { UseShellExecute = true }); }
         catch (Exception ex) { Avisar?.Invoke(NivelAviso.Error, $"No se pudo abrir WhatsApp: {ex.Message}"); }
     }
+
+    /// <summary>
+    /// Borra todo rastro del mes elegido en la base (citas, órdenes, registros del mes, pacientes que solo estaban
+    /// en él). Avisa si hay copia de seguridad, ofrece hacer una antes y pide la contraseña.
+    /// </summary>
+    private async void BorrarMes_Click(object sender, RoutedEventArgs e)
+    {
+        if (_entorno is not { } entorno) return;
+        var mes = _mes;
+        string nombre = FormatoFecha.MesAnio(mes).ToLower(Colombia);
+        var borrado = new BorradoMes(entorno.BaseDatos);
+        var conteo = borrado.Contar(mes);
+        if (conteo.Vacio)
+        {
+            Avisar?.Invoke(NivelAviso.Informacion, $"No hay nada de {nombre} en la base.");
+            return;
+        }
+
+        var copias = AjustesUsuario.Cargar().Copias;
+        string? opcion = null;
+        string nota;
+        var nivel = ConfirmacionContrasena.Nota.Informacion;
+        if (entorno.EsPrueba)
+            nota = "Estás en modo de prueba: se borra solo de la copia de prueba. Tus datos reales no se tocan.";
+        else if (string.IsNullOrWhiteSpace(copias.Carpeta) || !Directory.Exists(copias.Carpeta))
+        {
+            nota = "No tienes copia de seguridad: lo que se borre no se podrá recuperar. " +
+                   "Si quieres poder volver atrás, cancela y elige una carpeta de copias en Configuración.";
+            nivel = ConfirmacionContrasena.Nota.Peligro;
+        }
+        else
+        {
+            var ultima = CopiasSeguridad.Listar(copias.Carpeta).FirstOrDefault();
+            nota = ultima is null
+                ? $"Tienes carpeta de copias ({copias.Carpeta}), pero todavía no hay ninguna copia guardada."
+                : $"Tienes copia de seguridad: la última es del {ultima.Fecha.ToString("d 'de' MMMM 'de' yyyy", Colombia)}, en {copias.Carpeta}.";
+            if (ultima is null) nivel = ConfirmacionContrasena.Nota.Advertencia;
+            opcion = "Hacer una copia de seguridad ahora, antes de borrar (recomendado)";
+        }
+
+        string mensaje = $"Se borrará de la base todo lo de {nombre}: {conteo.Texto()}\n\n" +
+                         "Los planes, informes y PDF guardados en las carpetas de los pacientes no se borran. " +
+                         "Esto no se puede deshacer desde la app.";
+        if (!ConfirmacionContrasena.Pedir($"Borrar {nombre}", mensaje, "Borrar el mes", peligro: true, out bool copiar,
+                                         nota, nivel, opcion))
+            return;
+
+        bool conCopia = opcion is not null && copiar;
+        try
+        {
+            Mouse_Espera(true);
+            if (conCopia)
+            {
+                var copia = await Task.Run(() => new CopiasSeguridad(entorno.BaseDatos, entorno.Documentos).Hacer(copias, DateTime.Now));
+                if (!copia.Exito)
+                {
+                    Avisar?.Invoke(NivelAviso.Error, $"{copia.Error} No se borró nada.");
+                    return;
+                }
+            }
+            var hecho = await Task.Run(() => borrado.Borrar(mes, AutorCambio.Usuario));
+            _elegido = null;
+            Recargar();
+            MesBorrado?.Invoke();
+            Avisar?.Invoke(NivelAviso.Exito, $"Se borró {nombre}: {hecho.Texto()}" + (conCopia ? " Antes se guardó una copia de seguridad." : ""));
+        }
+        catch (Exception ex)
+        {
+            Avisar?.Invoke(NivelAviso.Error, $"No se pudo borrar {nombre}: {ex.Message}");
+        }
+        finally { Mouse_Espera(false); }
+    }
+
+    /// <summary>Tras borrar un mes: otras vistas (Pacientes) recargan, porque pudieron desaparecer pacientes.</summary>
+    public event Action? MesBorrado;
 
     /// <summary>Relación del mes para pegar en Excel: paciente, documento, sesiones por día y total.</summary>
     private void CopiarRelacion_Click(object sender, RoutedEventArgs e)

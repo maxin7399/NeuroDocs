@@ -1,0 +1,40 @@
+<Window x:Class="NeuroDocs.Vistas.ConfirmacionContrasena"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="500" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" Icon="/Assets/NeuroDocs.ico"
+        FontFamily="{StaticResource FuenteApp}" FontSize="13.5"
+        Background="{StaticResource FondoTarjetaBrush}" Foreground="{StaticResource TextoPrincipalBrush}">
+    <!-- Acciones delicadas (borrar un mes, abrir WhatsApp): explica qué va a pasar y pide la contraseña de acceso -->
+    <StackPanel>
+        <Grid Margin="24,22,24,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="IconoFondo" Width="40" Height="40" CornerRadius="20" Margin="0,0,16,0" VerticalAlignment="Top">
+                <TextBlock x:Name="IconoText" Style="{StaticResource IconoStyle}" FontSize="18"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <StackPanel Grid.Column="1">
+                <TextBlock x:Name="TituloText" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <TextBlock x:Name="MensajeText" TextWrapping="Wrap" LineHeight="20"/>
+                <Border x:Name="NotaBorder" CornerRadius="10" Padding="12,8" Margin="0,12,0,0" Visibility="Collapsed">
+                    <TextBlock x:Name="NotaText" TextWrapping="Wrap" LineHeight="19"/>
+                </Border>
+                <CheckBox x:Name="OpcionCheck" Margin="0,12,0,0" Visibility="Collapsed">
+                    <TextBlock x:Name="OpcionText" TextWrapping="Wrap"/>
+                </CheckBox>
+                <TextBlock Text="Escribe tu contraseña de NeuroDocs para confirmar" FontWeight="SemiBold" Margin="0,16,0,6"/>
+                <PasswordBox x:Name="ContrasenaBox" AutomationProperties.Name="Contraseña" KeyDown="ContrasenaBox_KeyDown"/>
+                <TextBlock x:Name="ErrorText" Foreground="{StaticResource AvisoErrorIconoBrush}" TextWrapping="Wrap"
+                           Margin="0,6,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+        </Grid>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="24,22,24,20">
+            <Button x:Name="CancelarButton" Content="Cancelar" MinWidth="96" IsCancel="True" Click="CancelarButton_Click"/>
+            <Button x:Name="AccionButton" MinWidth="96" Margin="10,0,0,0" Style="{StaticResource BotonPrincipalStyle}"
+                    Click="AccionButton_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

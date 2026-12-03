@@ -36,6 +36,14 @@
                             <TextBlock Text="Copiar relación"/>
                         </StackPanel>
                     </Button>
+                    <Button Padding="12,6" Margin="6,0,0,4" Click="BorrarMes_Click" Foreground="{StaticResource AvisoErrorIconoBrush}"
+                            ToolTip="Borra de la base las citas, órdenes y registros del mes elegido (pide la contraseña)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource IconoStyle}" FontSize="12" Text="&#xE74D;" Margin="0,0,6,0"
+                                       Foreground="{StaticResource AvisoErrorIconoBrush}"/>
+                            <TextBlock Text="Borrar mes…"/>
+                        </StackPanel>
+                    </Button>
                 </WrapPanel>
 
                 <StackPanel>

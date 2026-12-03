@@ -46,6 +46,7 @@ public partial class MainWindow
         SeguimientoVista.Entorno = _entorno;
         SeguimientoVista.Avisar += (nivel, mensaje, acciones) => MostrarAviso((TipoAviso)(int)nivel, mensaje, acciones);
         Closing += ConfirmarCierre;
+        SeguimientoVista.MesBorrado += () => PacientesVista.Recargar();
         ContentRendered += (_, _) => TareasAlAbrir();
     }
 
