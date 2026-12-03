@@ -211,19 +211,18 @@ public partial class ImportarCarpetaWindow : Window
         RevisionLista.ItemsSource = r.Diferencias.Select(d => new FilaRevision(d)).ToList();
 
         CerrarButton.Content = "Cerrar";
-        EstadoText.Text = r.Diferencias.Count > 0 ? "Los datos distintos no se cambiaron. Pulsa «Revisar» para decidir dato por dato." : "";
+        EstadoText.Text = r.Diferencias.Count > 0 ? "Pulsa «Revisar» para decidir cada dato distinto; lo que no marques se queda como está y puedes revisarlo otra vez." : "";
         if (_analisis is { Ignorados.Count: > 0 }) CopiarIgnoradosButton.Visibility = Visibility.Visible;
     }
 
     private void Revisar_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not FilaRevision fila) return;
-        var ventana = new DiferenciasWindow(fila.Datos.Paciente.Nombre, fila.Datos.Diferencias) { Owner = this };
-        if (ventana.ShowDialog() != true) return;
+        var ventana = new DiferenciasWindow(fila.Datos.Paciente.Nombre, fila.PorDecidir) { Owner = this };
+        if (ventana.ShowDialog() != true || ventana.Elegidas.Count == 0) return;
 
-        int aplicadas = ventana.Elegidas.Count == 0 ? 0
-            : _entorno.Pacientes.AplicarDiferencias(fila.Datos.Paciente.Id, ventana.Elegidas, AutorCambio.Usuario);
-        fila.Marcar(aplicadas);
+        _entorno.Pacientes.AplicarDiferencias(fila.Datos.Paciente.Id, ventana.Elegidas, AutorCambio.Usuario);
+        fila.Aplicar(ventana.Elegidas);
         RevisionLista.Items.Refresh();
     }
 
@@ -361,17 +360,37 @@ public partial class ImportarCarpetaWindow : Window
         }
     }
 
+    /// <summary>
+    /// Un paciente con datos distintos. Cada dato se decide por separado: los que no se marcan siguen por decidir
+    /// (mientras tanto queda lo guardado) y se puede volver a «Revisar» las veces que haga falta.
+    /// </summary>
     private sealed class FilaRevision(DiferenciasPaciente datos)
     {
-        public DiferenciasPaciente Datos { get; } = datos;
-        public string Texto { get; private set; } =
-            $"{datos.Paciente.Nombre}: {Plural(datos.Diferencias.Count, "dato distinto", "datos distintos")} ({string.Join(", ", datos.Diferencias.Select(d => d.Etiqueta))}).";
-        public bool Pendiente { get; private set; } = true;
+        private readonly List<string> _actualizados = [];
 
-        public void Marcar(int aplicadas)
+        public DiferenciasPaciente Datos { get; } = datos;
+        public IReadOnlyList<Diferencia> PorDecidir { get; private set; } = datos.Diferencias;
+        public bool Pendiente => PorDecidir.Count > 0;
+
+        public string Texto
         {
-            Pendiente = false;
-            Texto = $"{Datos.Paciente.Nombre}: " + (aplicadas == 0 ? "se dejó lo guardado." : $"{Plural(aplicadas, "dato actualizado", "datos actualizados")}.");
+            get
+            {
+                string nombre = Datos.Paciente.Nombre;
+                string pendientes = string.Join(", ", PorDecidir.Select(d => d.Etiqueta));
+                if (_actualizados.Count == 0)
+                    return $"{nombre}: {Plural(PorDecidir.Count, "dato distinto", "datos distintos")} ({pendientes}).";
+                string hechos = $"actualizado: {string.Join(", ", _actualizados)}";
+                return Pendiente
+                    ? $"{nombre}: {hechos}. Por decidir: {pendientes} (mientras tanto se queda lo guardado)."
+                    : $"{nombre}: {hechos}.";
+            }
+        }
+
+        public void Aplicar(IReadOnlyList<Diferencia> elegidas)
+        {
+            _actualizados.AddRange(elegidas.Select(d => d.Etiqueta));
+            PorDecidir = PorDecidir.Where(d => !elegidas.Contains(d)).ToList();
         }
     }
 

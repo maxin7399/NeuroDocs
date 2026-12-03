@@ -329,8 +329,8 @@ public sealed class ImportadorCarpeta(Entorno entorno)
             ClaseDocumento.Cups => nombre + "CUPS" + mes,
             ClaseDocumento.OrdenCobro => nombre + "OrdenCobro" + mes,
             ClaseDocumento.Plan => nombre + "PlanReha" + mes,
-            ClaseDocumento.Evolucion => nombre + "EVM" + mes,
-            ClaseDocumento.Final => nombre + "InformeFinal" + mes,
+            // El informe final lleva «EVM», como el mensual (decisión del profesional, 3 de diciembre de 2026).
+            ClaseDocumento.Evolucion or ClaseDocumento.Final => nombre + "EVM" + mes,
             _ => nombre + "InformePruebas",
         };
     }
