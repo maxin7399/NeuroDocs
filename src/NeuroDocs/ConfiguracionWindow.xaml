@@ -52,6 +52,8 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="18"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="18"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
             <!-- Gemini -->
@@ -148,6 +150,73 @@
                     </WrapPanel>
                     <TextBlock x:Name="CopiasEstadoText" Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </StackPanel>
+            </Border>
+
+            <!-- Seguimiento y cobro: valores de la tabla parametros (de la base en uso) -->
+            <Border Grid.Row="4" Grid.ColumnSpan="3" Style="{StaticResource TarjetaConfigStyle}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="18"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Seguimiento y cobro" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Valor de la sesión" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <TextBox x:Name="ValorSesionBox" AutomationProperties.Name="Valor de la sesión en pesos"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Sesiones por defecto" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <TextBox x:Name="SesionesDefectoBox" AutomationProperties.Name="Sesiones mensuales por defecto"/>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Text="Las sesiones por defecto se usan cuando la orden del mes no las trae."/>
+
+                        <TextBlock Text="Valor del copago" FontWeight="SemiBold" Margin="0,16,0,6"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="11.5 %" Style="{StaticResource TextoSecundarioStyle}" Margin="0,0,0,4"/>
+                                <TextBox x:Name="Copago115Box" AutomationProperties.Name="Copago del 11.5 por ciento"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="17.3 %" Style="{StaticResource TextoSecundarioStyle}" Margin="0,0,0,4"/>
+                                <TextBox x:Name="Copago173Box" AutomationProperties.Name="Copago del 17.3 por ciento"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="23 %" Style="{StaticResource TextoSecundarioStyle}" Margin="0,0,0,4"/>
+                                <TextBox x:Name="Copago23Box" AutomationProperties.Name="Copago del 23 por ciento"/>
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="ParametrosErrorText" Foreground="{StaticResource AvisoErrorIconoBrush}" TextWrapping="Wrap"
+                                   Margin="0,8,0,0" Visibility="Collapsed"/>
+                    </StackPanel>
+
+                    <DockPanel Grid.Column="2">
+                        <TextBlock DockPanel.Dock="Top" Text="Diagnósticos de afectación severa" FontWeight="SemiBold" Margin="0,4,0,6"/>
+                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap" Margin="0,0,0,6"
+                                   Text="Uno por línea: el código CIE-10 o su inicio (F03 cubre F03X) y, si quieres, | y un nombre. Cuentan en el listado de afectación severa."/>
+                        <Button DockPanel.Dock="Bottom" Content="Volver a la lista por defecto" Style="{StaticResource BotonEnlaceStyle}"
+                                HorizontalAlignment="Left" Margin="0,6,0,0" Click="SeverosPorDefecto_Click"/>
+                        <TextBox x:Name="SeverosBox" AcceptsReturn="True" TextWrapping="NoWrap" Height="170"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontSize="12.5"
+                                 AutomationProperties.Name="Diagnósticos de afectación severa"/>
+                    </DockPanel>
+                </Grid>
             </Border>
         </Grid>
         </ScrollViewer>

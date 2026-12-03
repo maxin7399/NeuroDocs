@@ -1,6 +1,8 @@
 ﻿using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using NeuroDocs.Vistas;
 using Microsoft.Win32;
 using NeuroDocs.Datos;
@@ -40,6 +42,63 @@ public partial class ConfiguracionWindow : Window
         MinutosBloqueoCombo.SelectedValue = actuales;
 
         InicializarDocumentosYCopias();
+        InicializarParametros();
+    }
+
+    // ───────────── Seguimiento y cobro (tabla parametros de la base en uso) ─────────────
+
+    private static readonly CultureInfo Invariante = CultureInfo.InvariantCulture;
+    private static readonly CultureInfo Colombia = new("es-CO");
+
+    private void InicializarParametros()
+    {
+        var p = _entorno.Parametros;
+        ValorSesionBox.Text = Pesos(p.ObtenerNumero(Parametros.ValorSesion, 13902));
+        SesionesDefectoBox.Text = p.ObtenerNumero(Parametros.SesionesPorDefecto, 10).ToString(Invariante);
+        Copago115Box.Text = Pesos(p.ObtenerNumero(Parametros.Copago("11.5"), 0));
+        Copago173Box.Text = Pesos(p.ObtenerNumero(Parametros.Copago("17.3"), 0));
+        Copago23Box.Text = Pesos(p.ObtenerNumero(Parametros.Copago("23"), 0));
+        SeverosBox.Text = AfectacionSevera.Escribir(p.GruposSeveros()).Replace("\n", Environment.NewLine);
+    }
+
+    private static string Pesos(decimal valor) => valor.ToString("#,0", Colombia);
+
+    /// <summary>«13.902», «$ 13902», «13,902» → 13902. Nulo si no es un número entero positivo.</summary>
+    private static decimal? LeerPesos(string texto)
+    {
+        string digitos = new(texto.Where(char.IsDigit).ToArray());
+        return digitos.Length is > 0 and <= 9 && decimal.Parse(digitos, Invariante) is > 0 and var v ? v : null;
+    }
+
+    private void SeverosPorDefecto_Click(object sender, RoutedEventArgs e) =>
+        SeverosBox.Text = AfectacionSevera.Escribir(AfectacionSevera.PorDefecto).Replace("\n", Environment.NewLine);
+
+    /// <summary>Valida y guarda los parámetros; devuelve el error a mostrar o nulo si todo quedó guardado.</summary>
+    private string? GuardarParametros()
+    {
+        var valores = new (string Clave, TextBox Caja, string Nombre)[]
+        {
+            (Parametros.ValorSesion, ValorSesionBox, "el valor de la sesión"),
+            (Parametros.Copago("11.5"), Copago115Box, "el copago del 11.5 %"),
+            (Parametros.Copago("17.3"), Copago173Box, "el copago del 17.3 %"),
+            (Parametros.Copago("23"), Copago23Box, "el copago del 23 %"),
+        };
+        var leidos = new List<(string Clave, string? Valor)>();
+        foreach (var (clave, caja, nombre) in valores)
+        {
+            if (LeerPesos(caja.Text) is not { } v) return $"Revisa {nombre}: escribe un valor en pesos, sin decimales.";
+            leidos.Add((clave, v.ToString(Invariante)));
+        }
+        if (!int.TryParse(SesionesDefectoBox.Text.Trim(), out int sesiones) || sesiones is < 1 or > 31)
+            return "Revisa las sesiones por defecto: un número entre 1 y 31.";
+        leidos.Add((Parametros.SesionesPorDefecto, sesiones.ToString(Invariante)));
+
+        var grupos = AfectacionSevera.Leer(SeverosBox.Text.Replace("\r", ""));
+        bool porDefecto = AfectacionSevera.Escribir(grupos) == AfectacionSevera.Escribir(AfectacionSevera.PorDefecto);
+        leidos.Add((Parametros.AfectacionSevera, porDefecto ? null : AfectacionSevera.Escribir(grupos)));
+
+        foreach (var (clave, valor) in leidos) _entorno.Parametros.Guardar(clave, valor, AutorCambio.Usuario);
+        return null;
     }
 
     // ───────────── Documentos y copias de seguridad ─────────────
@@ -261,6 +320,13 @@ public partial class ConfiguracionWindow : Window
         {
             ContrasenaErrorText.Text = error;
             ContrasenaErrorText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        if (GuardarParametros() is { } errorParametros)
+        {
+            ParametrosErrorText.Text = errorParametros;
+            ParametrosErrorText.Visibility = Visibility.Visible;
             return;
         }
 
