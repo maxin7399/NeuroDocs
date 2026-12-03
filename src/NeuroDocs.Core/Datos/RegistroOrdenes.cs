@@ -27,10 +27,16 @@ public sealed class RegistroOrdenes(BaseDatos baseDatos)
     /// <summary>Lo que pasaría al registrar la orden (nueva, ya registrada o repetida), sin guardar nada.</summary>
     public ResultadoOrden Verificar(long? pacienteId, DatosOrden orden, DateOnly? mes)
     {
-        if (orden.NumeroOrden is not { } numero)
-            return new ResultadoOrden(EstadoOrden.Registrada, null, "");
-
         string? claveMes = MesDe(orden, mes) is { } m ? MesDeOrden.Clave(m) : null;
+        if (orden.NumeroOrden is not { } numero)
+        {
+            if (pacienteId is not { } id) return new ResultadoOrden(EstadoOrden.Registrada, null, "");
+            using var conexion = baseDatos.Abrir();
+            return IgualSinNumero(conexion, null, id, orden, claveMes) is { } igual
+                ? new ResultadoOrden(EstadoOrden.YaRegistrada, igual, "La orden ya estaba registrada.")
+                : new ResultadoOrden(EstadoOrden.Registrada, null, "");
+        }
+
         using var c = baseDatos.Abrir();
         var previa = Previa(c, null, numero);
         return Evaluar(previa, pacienteId, claveMes, numero) ?? new ResultadoOrden(EstadoOrden.Registrada, null, "");
@@ -77,13 +83,7 @@ public sealed class RegistroOrdenes(BaseDatos baseDatos)
         }
         else
         {
-            // Sin número (CUPS): es la misma si coinciden paciente, tipo, mes, tiempo y diagnóstico.
-            long? igual = c.QueryFirstOrDefault<long?>("""
-                SELECT id FROM ordenes
-                WHERE paciente_id = @pacienteId AND tipo = @tipo AND numero IS NULL
-                  AND mes IS @claveMes AND sesiones_mes IS @SesionesMensuales AND meses IS @Meses AND cie10 IS @cie10;
-                """, new { pacienteId, tipo, claveMes, orden.SesionesMensuales, orden.Meses, cie10 = Cie10.Normalizar(orden.Cie10Codigo) }, tx);
-            if (igual is { } id)
+            if (IgualSinNumero(c, tx, pacienteId, orden, claveMes) is { } id)
                 return new ResultadoOrden(EstadoOrden.YaRegistrada, id, "La orden ya estaba registrada.");
         }
 
@@ -110,6 +110,28 @@ public sealed class RegistroOrdenes(BaseDatos baseDatos)
         tx.Commit();
         return new ResultadoOrden(EstadoOrden.Registrada, nuevaId,
             orden.NumeroOrden is null ? "Orden registrada." : $"Orden {orden.NumeroOrden} registrada.");
+    }
+
+    /// <summary>
+    /// Sin número (CUPS): es la misma si coinciden paciente, tipo, mes, tiempo y diagnóstico. El tiempo por defecto
+    /// no se guarda (queda nulo), así que se compara igual.
+    /// </summary>
+    private static long? IgualSinNumero(System.Data.IDbConnection c, System.Data.IDbTransaction? tx, long pacienteId,
+                                        DatosOrden orden, string? claveMes)
+    {
+        string tipo = orden.Tipo == TipoOrden.OrdenCobro ? "COBRO" : "CUPS";
+        return c.QueryFirstOrDefault<long?>("""
+            SELECT id FROM ordenes
+            WHERE paciente_id = @pacienteId AND tipo = @tipo AND numero IS NULL
+              AND mes IS @claveMes AND sesiones_mes IS @sesiones AND meses IS @meses AND cie10 IS @cie10;
+            """,
+            new
+            {
+                pacienteId, tipo, claveMes,
+                sesiones = orden.TiempoPorDefecto ? null : orden.SesionesMensuales,
+                meses = orden.TiempoPorDefecto ? null : orden.Meses,
+                cie10 = Cie10.Normalizar(orden.Cie10Codigo),
+            }, tx);
     }
 
     public IReadOnlyList<OrdenGuardada> DePaciente(long pacienteId)

@@ -1,0 +1,180 @@
+<Window x:Class="NeuroDocs.Vistas.ImportarCarpetaWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Importar carpeta de documentos" Width="1040" Height="720" MinWidth="720" MinHeight="460"
+        WindowStartupLocation="CenterOwner" Icon="/Assets/NeuroDocs.ico" ShowInTaskbar="False"
+        FontFamily="{StaticResource FuenteApp}" FontSize="13.5"
+        Background="{StaticResource FondoVentanaBrush}" Foreground="{StaticResource TextoPrincipalBrush}"
+        Loaded="Window_Loaded" Closing="Window_Closing">
+    <!-- Lee una carpeta con los documentos de los pacientes, muestra qué se importará y lo importa (copia, nunca mueve) -->
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{StaticResource BarraFondoBrush}" Padding="22,14">
+            <DockPanel>
+                <TextBlock Style="{StaticResource IconoStyle}" Text="&#xE8B7;" FontSize="18" Margin="0,0,12,0"
+                           Foreground="{StaticResource BarraTextoBrush}"/>
+                <TextBlock x:Name="CarpetaText" DockPanel.Dock="Bottom" FontSize="12.5" Margin="0,3,0,0"
+                           Foreground="{StaticResource BarraTextoSuaveBrush}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="Importar carpeta de documentos" FontSize="16" FontWeight="SemiBold"
+                           Foreground="{StaticResource BarraTextoBrush}"/>
+            </DockPanel>
+        </Border>
+
+        <Border x:Name="PruebaAviso" DockPanel.Dock="Top" Background="{StaticResource PruebaFondoBrush}" Padding="22,7"
+                Visibility="Collapsed">
+            <TextBlock Foreground="{StaticResource PruebaTextoBrush}" TextWrapping="Wrap"
+                       Text="Modo de prueba: se importa en la copia de prueba. Tu base y tus carpetas reales no cambian."/>
+        </Border>
+
+        <!-- Botones -->
+        <DockPanel DockPanel.Dock="Bottom" Margin="22,12,22,18">
+            <Button x:Name="CerrarButton" DockPanel.Dock="Right" Content="Cancelar" MinWidth="96" Margin="10,0,0,0"
+                    Click="CerrarButton_Click"/>
+            <Button x:Name="ImportarButton" DockPanel.Dock="Right" Style="{StaticResource BotonPrincipalStyle}" Margin="10,0,0,0"
+                    Visibility="Collapsed" Click="ImportarButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource IconoStyle}" FontSize="12" Text="&#xE896;" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="ImportarButtonText" Text="Importar"/>
+                </StackPanel>
+            </Button>
+            <Button x:Name="CopiarIgnoradosButton" DockPanel.Dock="Right" Visibility="Collapsed" Click="CopiarIgnorados_Click"
+                    ToolTip="Copia la lista de archivos que no se importan, con el motivo, para revisarla o guardarla">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource IconoStyle}" FontSize="12" Text="&#xE8C8;" Margin="0,0,6,0"/>
+                    <TextBlock Text="Copiar lista de no importados"/>
+                </StackPanel>
+            </Button>
+            <TextBlock x:Name="EstadoText" Style="{StaticResource TextoSecundarioStyle}" VerticalAlignment="Center"
+                       TextWrapping="Wrap" Margin="0,0,10,0"/>
+        </DockPanel>
+
+        <Grid Margin="22,16,22,0">
+            <!-- Leyendo o importando -->
+            <StackPanel x:Name="ProgresoPanel" VerticalAlignment="Center" HorizontalAlignment="Center" Width="460">
+                <TextBlock x:Name="ProgresoTitulo" Text="Leyendo los documentos…" FontSize="15" FontWeight="SemiBold"
+                           HorizontalAlignment="Center"/>
+                <ProgressBar x:Name="Progreso" Height="8" Margin="0,14,0,8" Minimum="0" Maximum="1"/>
+                <TextBlock x:Name="ProgresoText" Style="{StaticResource TextoSecundarioStyle}" HorizontalAlignment="Center"
+                           TextAlignment="Center" TextWrapping="Wrap"/>
+            </StackPanel>
+
+            <!-- Vista previa y resultado -->
+            <DockPanel x:Name="VistaPanel" Visibility="Collapsed">
+                <Border x:Name="ResumenBorde" DockPanel.Dock="Top" Background="{StaticResource FondoTarjetaBrush}"
+                        BorderBrush="{StaticResource BordeTarjetaBrush}" BorderThickness="1" CornerRadius="12"
+                        Padding="16,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="ResumenTitulo" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ResumenText" Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap"
+                                   Margin="0,4,0,0"/>
+                        <ItemsControl x:Name="AvisosLista" Margin="0,6,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource AvisoErrorIconoBrush}"
+                                               Margin="0,2,0,0"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <!-- Tras importar: pacientes con datos distintos, para decidir uno por uno -->
+                        <ItemsControl x:Name="RevisionLista" Margin="0,6,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,4,0,0">
+                                        <Button DockPanel.Dock="Right" Content="Revisar" Style="{StaticResource BotonEnlaceStyle}"
+                                                Tag="{Binding}" Click="Revisar_Click" IsEnabled="{Binding Pendiente}"/>
+                                        <TextBlock Text="{Binding Texto}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel x:Name="PestanasPanel" DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+                    <RadioButton x:Name="PacientesPestana" GroupName="Importar" Style="{StaticResource PestanaStyle}"
+                                 IsChecked="True" Checked="Pestana_Checked"/>
+                    <RadioButton x:Name="IgnoradosPestana" GroupName="Importar" Style="{StaticResource PestanaStyle}"
+                                 Checked="Pestana_Checked"/>
+                </StackPanel>
+
+                <Grid>
+                    <ScrollViewer x:Name="PacientesScroll" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="PacientesLista">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource FondoTarjetaBrush}" BorderBrush="{StaticResource BordeTarjetaBrush}"
+                                            BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,0,6,10">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <Border DockPanel.Dock="Right" Background="{Binding EstadoFondo}" CornerRadius="9"
+                                                        Padding="10,2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Estado}" FontSize="12" FontWeight="SemiBold"
+                                                               Foreground="{Binding EstadoTexto}"/>
+                                                </Border>
+                                                <TextBlock TextWrapping="Wrap">
+                                                    <Run Text="{Binding Nombre, Mode=OneWay}" FontWeight="SemiBold" FontSize="14.5"/>
+                                                    <Run Text="{Binding Documento, Mode=OneWay}" Foreground="{StaticResource TextoSecundarioBrush}"/>
+                                                </TextBlock>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Resumen}" Style="{StaticResource TextoSecundarioStyle}"
+                                                       TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                            <TextBlock Text="{Binding Diferencias}" Visibility="{Binding DiferenciasVisibilidad}"
+                                                       TextWrapping="Wrap" Margin="0,3,0,0"
+                                                       Foreground="{StaticResource AvisoAdvertenciaIconoBrush}"/>
+                                            <ItemsControl ItemsSource="{Binding Documentos}" Margin="0,8,0,0">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Margin="0,3,0,0">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="170"/>
+                                                                <ColumnDefinition Width="150"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Tipo}" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Cuando}" ToolTip="{Binding CuandoDetalle}"
+                                                                       Style="{StaticResource TextoSecundarioStyle}" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding Original}" ToolTip="{Binding Original}"
+                                                                       Style="{StaticResource TextoSecundarioStyle}" TextTrimming="CharacterEllipsis"
+                                                                       Margin="0,0,12,0"/>
+                                                            <TextBlock Grid.Column="3" Text="{Binding Nota}" Foreground="{Binding NotaColor}"
+                                                                       ToolTip="{Binding NotaDetalle}" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <ScrollViewer x:Name="IgnoradosScroll" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap" Margin="2,0,0,10"
+                                       Text="Estos archivos no se importan. Siguen en tu carpeta, sin cambios."/>
+                            <ItemsControl x:Name="IgnoradosLista">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource FondoTarjetaBrush}" BorderBrush="{StaticResource BordeTarjetaBrush}"
+                                                BorderThickness="1" CornerRadius="10" Padding="14,8" Margin="0,0,6,6">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding RutaRelativa}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{Binding Motivo}" Style="{StaticResource TextoSecundarioStyle}"
+                                                           TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <TextBlock x:Name="VacioText" Style="{StaticResource TextoSecundarioStyle}" HorizontalAlignment="Center"
+                               VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Visibility="Collapsed"
+                               Text="No se encontraron documentos de pacientes en esta carpeta."/>
+                </Grid>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

@@ -23,6 +23,13 @@
                             <TextBlock Text="Nuevo"/>
                         </StackPanel>
                     </Button>
+                    <Button DockPanel.Dock="Right" Padding="10,6" Margin="0,0,6,0" Click="ImportarCarpetaButton_Click"
+                            ToolTip="Importar una carpeta con historias, órdenes, planes e informes de los pacientes (se copian; tu carpeta no cambia)">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource IconoStyle}" FontSize="12" Text="&#xE8B7;" Margin="0,0,6,0"/>
+                            <TextBlock Text="Importar"/>
+                        </StackPanel>
+                    </Button>
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="Pacientes" Style="{StaticResource TituloPasoStyle}"/>
                         <TextBlock x:Name="ConteoText" Style="{StaticResource TextoSecundarioStyle}"/>
@@ -107,7 +114,7 @@
                                Foreground="{StaticResource AcentoBrush}"/>
                     <TextBlock Text="Elige un paciente" Style="{StaticResource TituloPasoStyle}" HorizontalAlignment="Center" Margin="0,10,0,4"/>
                     <TextBlock Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap" TextAlignment="Center"
-                               Text="Los pacientes se registran al generar un plan o un informe, o con «Nuevo» pegando el correo de asignación."/>
+                               Text="Los pacientes se registran al generar un plan o un informe, con «Nuevo» pegando el correo de asignación o con «Importar» desde una carpeta."/>
                 </StackPanel>
 
                 <DockPanel x:Name="FichaPanel" Visibility="Collapsed">
@@ -270,7 +277,8 @@
                                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Archivo}" TextTrimming="CharacterEllipsis"/>
                                                         <TextBlock Text="{Binding Nota}" Style="{StaticResource TextoSecundarioStyle}"
-                                                                   Foreground="{Binding ColorNota}"/>
+                                                                   Foreground="{Binding ColorNota}" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip="{Binding Nota}"/>
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                                         <Button Content="Abrir" Style="{StaticResource BotonEnlaceStyle}" Click="AbrirDocumento_Click"

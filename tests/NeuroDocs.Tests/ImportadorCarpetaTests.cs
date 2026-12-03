@@ -1,0 +1,317 @@
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Wordprocessing;
+using NeuroDocs.Datos;
+using NeuroDocs.Models;
+using NeuroDocs.Services;
+
+namespace NeuroDocs.Tests;
+
+public class ClasificadorDocumentosTests
+{
+    private static readonly DateTime FechaArchivo = new(2026, 11, 20);
+
+    private static Lineas Identificacion(Lineas l) => l
+        .Campo("Nombre: Paciente Ficticio Uno")
+        .Campo("Número de identificación: C.C. 1.234.567, Barranquilla – Atlántico.")
+        .Campo("Edad: 40 años");
+
+    [Fact]
+    public void HistoriaClinica_FechaDeLaEntrevistaDaElMes()
+    {
+        var lineas = Identificacion(new Lineas().Titulo("HISTORIA CLÍNICA"))
+            .Campo("Fecha de la entrevista: 3 de noviembre del 2026")
+            .Lista;
+
+        var d = ClasificadorDocumentos.Clasificar(lineas, "cualquiera.pdf", FechaArchivo).Documento!;
+
+        Assert.Equal(ClaseDocumento.Ecc, d.Clase);
+        Assert.Equal(new DocumentoIdentidad("CC", "1234567"), d.Documento);
+        Assert.Equal("1234567", d.Numero);
+        Assert.Equal("Paciente Ficticio Uno", d.Nombre);
+        Assert.Equal(new DateOnly(2026, 11, 1), d.Mes);
+        Assert.False(d.MesAproximado);
+        Assert.Equal("2026-11-03", d.Fecha);
+    }
+
+    [Fact]
+    public void Plan_LaEmisionManda_SobreElNombreDelArchivo()
+    {
+        var lineas = Identificacion(new Lineas().Titulo("PLAN INDIVIDUALIZADO DE REHABILITACIÓN NEUROPSICOLÓGICA COGNITIVA"))
+            .Campo("Fecha de la entrevista: 3 de noviembre de 2026")
+            .Campo("Emisión del Plan: Diciembre 2026")
+            .Lista;
+
+        var d = ClasificadorDocumentos.Clasificar(lineas, "PlanRehaEnero2027.pdf", FechaArchivo).Documento!;
+
+        Assert.Equal(ClaseDocumento.Plan, d.Clase);
+        Assert.Equal(new DateOnly(2026, 12, 1), d.Mes);
+        Assert.Equal("2026-12", d.Fecha);
+    }
+
+    [Fact]
+    public void InformeMensual_ElMesDelNombre_YLaFechaDeElaboracion()
+    {
+        var lineas = Identificacion(new Lineas().Titulo("INFORME MENSUAL DE REHABILITACIÓN NEUROPSICOLÓGICA COGNITIVA"))
+            .Campo("Fecha elaboración de Informe: 27 de Octubre de 2026")
+            .Lista;
+
+        var d = ClasificadorDocumentos.Clasificar(lineas, "PacienteEVMOctubre2026.pdf", FechaArchivo).Documento!;
+        var final = ClasificadorDocumentos.Clasificar(lineas, "PacienteInformeFinal.pdf", FechaArchivo).Documento!;
+
+        Assert.Equal(ClaseDocumento.Evolucion, d.Clase);
+        Assert.Equal(new DateOnly(2026, 10, 1), d.Mes);
+        Assert.Equal("2026-10-27", d.Fecha);
+        Assert.Equal(ClaseDocumento.Final, final.Clase); // misma plantilla: el nombre del archivo lo distingue
+    }
+
+    [Fact]
+    public void Cups_FechaAMitadDeLinea()
+    {
+        var lineas = new Lineas()
+            .Titulo("SOLICITUD DE ORDEN DE SERVICIO")
+            .Texto("BARRANQUILLA, Colombia Fecha: 7/5/2026")
+            .Texto("Nombres: PACIENTE Apellidos: FICTICIO No.Documento: 1234567")
+            .Titulo("SE SOLICITA 10 SESIONES")
+            .Titulo("MENSUALES POR 3 MESES")
+            .Titulo("Diagnóstico CIE-10: CIE-11:")
+            .Texto("F067 - TRASTORNO COGNOSCITIVO LEVE")
+            .Lista;
+
+        var d = ClasificadorDocumentos.Clasificar(lineas, "x.pdf", FechaArchivo).Documento!;
+
+        Assert.Equal(ClaseDocumento.Cups, d.Clase);
+        Assert.Null(d.Documento); // la CUPS no trae el tipo de documento
+        Assert.Equal("1234567", d.Numero);
+        Assert.Equal("2026-05-07", d.Fecha);
+        Assert.Equal(new DateOnly(2026, 5, 1), d.Mes);
+    }
+
+    [Fact]
+    public void OrdenDeCobro_ElMesDelNombreManda()
+    {
+        var lineas = new Lineas()
+            .Titulo("ORDEN DE COBRO")
+            .Texto("CC 1234567 PACIENTE FICTICIO")
+            .Texto("944301 944301 944301 TERAPIA DE REHABILITACION COGNITIVA (SESION) F067 9")
+            .Lista;
+
+        var sinMes = ClasificadorDocumentos.Clasificar(lineas, "orden.pdf", FechaArchivo).Documento!;
+        var conMes = ClasificadorDocumentos.Clasificar(lineas, "PacienteOrdRehaDiciembre2026.pdf", FechaArchivo).Documento!;
+
+        Assert.Equal(ClaseDocumento.OrdenCobro, sinMes.Clase);
+        Assert.Equal(new DocumentoIdentidad("CC", "1234567"), sinMes.Documento);
+        Assert.True(sinMes.MesAproximado); // sin fecha legible ni mes en el nombre: el del archivo
+        Assert.Equal(new DateOnly(2026, 11, 1), sinMes.Mes);
+        Assert.Equal(new DateOnly(2026, 12, 1), conMes.Mes);
+        Assert.False(conMes.MesAproximado);
+    }
+
+    [Fact]
+    public void OtroDocumento_SeIgnoraConMotivo()
+    {
+        var lineas = new Lineas().Titulo("FACTURA DE VENTA").Texto("Servicio de papelería y fotocopias para el consultorio.").Lista;
+
+        var c = ClasificadorDocumentos.Clasificar(lineas, "factura.pdf", FechaArchivo);
+
+        Assert.Null(c.Documento);
+        Assert.Equal(ClasificadorDocumentos.NoReconocido, c.Motivo);
+        Assert.Equal(ClasificadorDocumentos.SinTexto,
+                     ClasificadorDocumentos.Clasificar(new Lineas().Texto("12").Lista, "escaneado.pdf", FechaArchivo).Motivo);
+    }
+
+    [Fact]
+    public void HistoriaSinTipoDeDocumento_SeIgnora()
+    {
+        var lineas = new Lineas().Titulo("HISTORIA CLÍNICA").Campo("Nombre: Paciente Ficticio Uno")
+            .Campo("Fecha de la entrevista: 3 de noviembre de 2026").Lista;
+
+        Assert.Equal(ClasificadorDocumentos.SinDocumento, ClasificadorDocumentos.Clasificar(lineas, "x.pdf", FechaArchivo).Motivo);
+    }
+
+    [Theory]
+    [InlineData("15 de septiembre de 2026", "2026-09-15")]
+    [InlineData("15 de septiembre del 2026", "2026-09-15")]
+    [InlineData("24 noviembre de 2025.", "2025-11-24")]
+    [InlineData("1 de Setiembre de 2026", "2026-09-01")]
+    [InlineData("20/9/2026", "2026-09-20")]
+    [InlineData("2026/09/17 Hora: 11:17:42", "2026-09-17")]
+    [InlineData("31 de febrero de 2026", null)]
+    [InlineData("sin fecha", null)]
+    public void LeerFecha(string texto, string? esperada) =>
+        Assert.Equal(esperada, ClasificadorDocumentos.LeerFecha(texto)?.ToString("yyyy-MM-dd"));
+
+    [Theory]
+    [InlineData("LauraPlanRehaDiciembre2026.pdf", "2026-12")]
+    [InlineData("EVM octubre-2026.docx", "2026-10")]
+    [InlineData("PacienteECC.pdf", null)]
+    public void MesDelNombre(string nombre, string? esperado) =>
+        Assert.Equal(esperado, ClasificadorDocumentos.MesDelNombre(nombre)?.ToString("yyyy-MM"));
+}
+
+public class ImportadorCarpetaTests : IDisposable
+{
+    private readonly CarpetaTemporal _tmp = new();
+    private readonly Entorno _entorno;
+    private readonly string _origen;
+
+    public ImportadorCarpetaTests()
+    {
+        _entorno = Entorno.Real(_tmp.Archivo("neurodocs.db"), _tmp.Archivo("Pacientes"));
+        _origen = Directory.CreateDirectory(_tmp.Archivo("Carpeta del profesional")).FullName;
+    }
+
+    public void Dispose() => _tmp.Dispose();
+
+    /// <summary>Un Word con párrafos; los que empiezan con "*" llevan la etiqueta en negrita (como las plantillas).</summary>
+    private string Word(string rutaRelativa, params string[] parrafos)
+    {
+        string ruta = Path.Combine(_origen, rutaRelativa);
+        Directory.CreateDirectory(Path.GetDirectoryName(ruta)!);
+        using var doc = WordprocessingDocument.Create(ruta, WordprocessingDocumentType.Document);
+        var cuerpo = new Body();
+        foreach (string p in parrafos)
+        {
+            var parrafo = new Paragraph();
+            if (p.StartsWith('*') && p.IndexOf(':') is var dos and > 0)
+            {
+                parrafo.Append(new Run(new RunProperties(new Bold()), new Text(p[1..(dos + 1)]) { Space = SpaceProcessingModeValues.Preserve }));
+                parrafo.Append(new Run(new Text(p[(dos + 1)..]) { Space = SpaceProcessingModeValues.Preserve }));
+            }
+            else
+            {
+                parrafo.Append(new Run(new RunProperties(new Bold()), new Text(p.TrimStart('*'))));
+            }
+            cuerpo.Append(parrafo);
+        }
+        doc.AddMainDocumentPart().Document = new Document(cuerpo);
+        return ruta;
+    }
+
+    private string Ecc(string rutaRelativa, string fecha = "3 de noviembre de 2026", string edad = "40 años") => Word(rutaRelativa,
+        "HISTORIA CLÍNICA",
+        "*Nombre: Paciente Ficticio Uno",
+        "*Número de identificación: C.C. 1234567, Barranquilla – Atlántico.",
+        $"*Edad: {edad}",
+        $"*Fecha de la entrevista: {fecha}");
+
+    private string Plan(string rutaRelativa, string emision) => Word(rutaRelativa,
+        "PLAN INDIVIDUALIZADO DE REHABILITACIÓN NEUROPSICOLÓGICA COGNITIVA",
+        "*Nombre: Paciente Ficticio Uno",
+        "*Número de identificación: C.C. 1234567, Barranquilla – Atlántico.",
+        $"*Emisión del Plan: {emision}");
+
+    [Fact]
+    public void Carpeta_SeImportaPorPaciente_ConNombresDeLaApp_YSinTocarElOrigen()
+    {
+        Ecc(@"2026\noviembre\examen escaneado bien.docx");
+        Plan(@"2026\diciembre\plan.docx", "Diciembre 2026");
+        Word(@"pruebas.docx", "INFORME DE EVALUACIÓN NEUROPSICOLÓGICA", "Paciente: Paciente Ficticio Uno",
+             "Resultados de las pruebas aplicadas durante la evaluación.");
+        Word(@"otros\lista de compras.docx", "Lista de compras del consultorio: papel, tinta y carpetas.");
+        File.WriteAllText(Path.Combine(_origen, "notas.txt"), "notas");
+        File.Copy(Path.Combine(_origen, @"2026\diciembre\plan.docx"), Path.Combine(_origen, @"otros\plan copia.docx"));
+        var antes = Directory.EnumerateFiles(_origen, "*", SearchOption.AllDirectories).ToDictionary(f => f, CarpetaDocumentos.Sha256);
+
+        var importador = new ImportadorCarpeta(_entorno);
+        var analisis = importador.Analizar(_origen);
+
+        var p = Assert.Single(analisis.Pacientes);
+        Assert.True(p.Nuevo);
+        Assert.Equal("Paciente Ficticio Uno", p.Nombre);
+        Assert.Equal([ClaseDocumento.Ecc, ClaseDocumento.Examen, ClaseDocumento.Plan], p.Documentos.Select(d => d.Datos.Clase).OrderBy(c => c));
+        Assert.Equal(3, analisis.Ignorados.Count);
+        Assert.Contains(analisis.Ignorados, i => i.RutaRelativa == "notas.txt" && i.Motivo.Contains("No es PDF ni Word"));
+        Assert.Contains(analisis.Ignorados, i => i.RutaRelativa == @"otros\lista de compras.docx" && i.Motivo == ClasificadorDocumentos.NoReconocido);
+        Assert.Contains(analisis.Ignorados, i => i.RutaRelativa == @"otros\plan copia.docx" && i.Motivo.Contains("mismo archivo"));
+        Assert.Empty(_entorno.Pacientes.Todos()); // analizar no guarda nada
+
+        var resumen = importador.Importar(analisis);
+
+        Assert.Equal(1, resumen.PacientesNuevos);
+        Assert.Equal(3, resumen.Documentos);
+        Assert.True(File.Exists(resumen.CopiaPrevia));
+        var paciente = Assert.Single(_entorno.Pacientes.Todos());
+        Assert.Equal("1234567", paciente.Documento);
+        var guardados = _entorno.RegistroDocumentos.DePaciente(paciente.Id);
+        var ecc = guardados.Single(d => d.Tipo == "ECC");
+        Assert.Equal(@"1234567 PacienteFicticioUno\2026-11\PacienteFicticioUnoECC.docx", ecc.RutaDocx);
+        Assert.Equal("2026-11-03", ecc.FechaDocumento);
+        Assert.Equal(@"2026\noviembre\examen escaneado bien.docx", ecc.NombreOriginal);
+        var plan = guardados.Single(d => d.Tipo == "PLAN");
+        Assert.Equal(@"1234567 PacienteFicticioUno\2026-12\PacienteFicticioUnoPlanRehaDiciembre2026.docx", plan.RutaDocx);
+        Assert.Equal("2026-12", plan.FechaDocumento);
+        Assert.Contains(guardados, d => d.Tipo == "EXAMEN" && d.RutaDocx!.EndsWith("PacienteFicticioUnoInformePruebas.docx"));
+        Assert.All(guardados, d => Assert.True(_entorno.Documentos.Existe(d.RutaDocx)));
+
+        // El origen queda igual: nada movido, borrado ni cambiado.
+        Assert.Equal(antes, Directory.EnumerateFiles(_origen, "*", SearchOption.AllDirectories).ToDictionary(f => f, CarpetaDocumentos.Sha256));
+
+        // Importar otra vez no duplica nada.
+        var segundo = importador.Analizar(_origen);
+        Assert.False(segundo.HayAlgoQueImportar);
+        Assert.All(segundo.Pacientes.Single().Documentos, d => Assert.True(d.YaEstaba));
+    }
+
+    [Fact]
+    public void PacienteRegistrado_ConDatosDistintos_NoSeCambianSolos()
+    {
+        var importador = new ImportadorCarpeta(_entorno);
+        Ecc("viejo.docx", "3 de noviembre de 2026", "40 años");
+        importador.Importar(importador.Analizar(_origen));
+        File.Delete(Path.Combine(_origen, "viejo.docx"));
+        Ecc("nuevo.docx", "1 de diciembre de 2026", "41 años");
+
+        var analisis = importador.Analizar(_origen);
+        var p = Assert.Single(analisis.Pacientes);
+        Assert.False(p.Nuevo);
+        Assert.Contains(p.Diferencias, d => d.Etiqueta == "Edad");
+
+        var resumen = importador.Importar(analisis);
+
+        Assert.Equal("40 años", _entorno.Pacientes.Todos().Single().Valores[ColumnasPaciente.Edad]);
+        Assert.Contains(Assert.Single(resumen.Diferencias).Diferencias, d => d.Etiqueta == "Edad");
+        // Dos historias del mismo paciente, cada una en su mes.
+        Assert.Equal(["2026-12", "2026-11"], _entorno.RegistroDocumentos.DePaciente(p.Existente!.Id).Select(d => d.Mes));
+    }
+
+    [Fact]
+    public void SoloCupsDeUnPacienteNuevo_SeIgnoraPorqueFaltaElTipoDeDocumento()
+    {
+        // Sin historia ni orden de cobro no se sabe si es C.C. o T.I.: no se registra a medias.
+        Word("cups.docx", "SOLICITUD DE ORDEN DE SERVICIO", "BARRANQUILLA, Colombia Fecha: 7/5/2026",
+             "*Nombres: PACIENTE Apellidos: FICTICIO No.Documento: 7654321", "SE SOLICITA 10 SESIONES", "MENSUALES POR 3 MESES");
+
+        var analisis = new ImportadorCarpeta(_entorno).Analizar(_origen);
+
+        Assert.Empty(analisis.Pacientes);
+        Assert.Contains("historia clínica", Assert.Single(analisis.Ignorados).Motivo);
+    }
+
+    [FactConMuestra("LauraPerezRiosPlanRehaAgosto2026.docx")]
+    public void Muestras_PdfYWordDelMismoPlan_SonUnSoloDocumento()
+    {
+        foreach (string archivo in new[] { "LauraPerezRiosECC.pdf", "LauraPerezRiosCUPS.pdf",
+                                           "LauraPerezRiosPlanRehaAgosto2026.pdf", "LauraPerezRiosPlanRehaAgosto2026.docx" })
+            File.Copy(Muestras.Ruta(archivo), Path.Combine(_origen, archivo));
+        var importador = new ImportadorCarpeta(_entorno);
+
+        var analisis = importador.Analizar(_origen);
+        var resumen = importador.Importar(analisis);
+
+        var p = Assert.Single(analisis.Pacientes);
+        var plan = p.Documentos.Single(d => d.Datos.Clase == ClaseDocumento.Plan);
+        Assert.Equal(2, plan.Rutas.Count);
+        Assert.Equal(3, resumen.Documentos);
+        Assert.Equal(1, resumen.Ordenes); // la CUPS
+        var guardado = _entorno.RegistroDocumentos.DePaciente(p.Documentos[0].Datos.Numero is var n
+            ? _entorno.Pacientes.Todos().Single(x => x.Documento == n).Id : 0).Single(d => d.Tipo == "PLAN");
+        Assert.EndsWith("PlanRehaAgosto2026.pdf", guardado.RutaPdf);
+        Assert.EndsWith("PlanRehaAgosto2026.docx", guardado.RutaDocx);
+        Assert.Equal("LauraPerezRiosPlanRehaAgosto2026.pdf", guardado.NombreOriginal);
+        // La CUPS no trae número de orden: aun así, la segunda vez se reconoce como ya registrada.
+        var segundo = importador.Analizar(_origen);
+        Assert.False(segundo.HayAlgoQueImportar);
+        Assert.Equal(EstadoOrden.YaRegistrada, segundo.Pacientes.Single().Documentos.Single(d => d.Datos.Clase == ClaseDocumento.Cups).Orden?.Estado);
+    }
+}

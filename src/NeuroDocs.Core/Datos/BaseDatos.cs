@@ -1,4 +1,4 @@
-using Dapper;
+﻿using Dapper;
 using Microsoft.Data.Sqlite;
 using NeuroDocs.Services;
 
@@ -137,13 +137,25 @@ public sealed class BaseDatos
     public static int VersionActual(SqliteConnection conexion) =>
         conexion.ExecuteScalar<int?>("SELECT MAX(version) FROM version_esquema;") ?? 0;
 
-    /// <summary>Copia consistente con la API de copia de SQLite (sirve aunque haya otras conexiones abiertas).</summary>
-    private string CopiarAntesDeMigrar(SqliteConnection origen, int version)
+    /// <summary>
+    /// Copia de la base antes de una importación grande (carpeta de documentos), junto a la base, en
+    /// <c>copias-importacion</c>. Devuelve la ruta de la copia.
+    /// </summary>
+    public string CopiarAntesDeImportar()
     {
-        string carpeta = Path.Combine(Path.GetDirectoryName(Ruta)!, "copias-migracion");
+        using var conexion = Abrir();
+        return Copiar(conexion, "copias-importacion", $"{Path.GetFileNameWithoutExtension(Ruta)}-{DateTime.Now:yyyyMMdd-HHmmss}.db");
+    }
+
+    private string CopiarAntesDeMigrar(SqliteConnection origen, int version) =>
+        Copiar(origen, "copias-migracion", $"{Path.GetFileNameWithoutExtension(Ruta)}-v{version:000}-{DateTime.Now:yyyyMMdd-HHmmss}.db");
+
+    /// <summary>Copia consistente con la API de copia de SQLite (sirve aunque haya otras conexiones abiertas).</summary>
+    private string Copiar(SqliteConnection origen, string subcarpeta, string nombre)
+    {
+        string carpeta = Path.Combine(Path.GetDirectoryName(Ruta)!, subcarpeta);
         Directory.CreateDirectory(carpeta);
-        string destino = Path.Combine(carpeta,
-            $"{Path.GetFileNameWithoutExtension(Ruta)}-v{version:000}-{DateTime.Now:yyyyMMdd-HHmmss}.db");
+        string destino = Path.Combine(carpeta, nombre);
 
         using (var copia = new SqliteConnection(new SqliteConnectionStringBuilder
                { DataSource = destino, Pooling = false }.ToString()))

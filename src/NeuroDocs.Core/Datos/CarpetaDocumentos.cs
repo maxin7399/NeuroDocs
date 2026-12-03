@@ -80,24 +80,32 @@ public sealed class CarpetaDocumentos(string raiz, string? raizSoloLectura = nul
     /// Copia un PDF de origen (ECC, CUPS, orden) al expediente. Si ya hay un archivo con ese nombre y otro
     /// contenido, se agrega " (2)", " (3)"…; nunca se pisa un documento distinto. Devuelve la ruta relativa.
     /// </summary>
-    public string CopiarAlExpediente(string rutaOriginal, Paciente paciente, string mes)
+    public string CopiarAlExpediente(string rutaOriginal, Paciente paciente, string mes) =>
+        CopiarAlExpediente([rutaOriginal], paciente, mes, Path.GetFileNameWithoutExtension(rutaOriginal))[0];
+
+    /// <summary>
+    /// Copia uno o varios archivos del mismo documento (el PDF y su Word) con el nombre <paramref name="nombreBase"/>
+    /// y la extensión de cada uno. Todos llevan el mismo " (n)" si hace falta para no pisar otro documento.
+    /// El original no se toca. Devuelve las rutas relativas, en el mismo orden.
+    /// </summary>
+    public IReadOnlyList<string> CopiarAlExpediente(IReadOnlyList<string> rutasOriginales, Paciente paciente, string mes, string nombreBase)
     {
         string carpeta = Path.Combine(CarpetaPaciente(paciente), mes);
         Directory.CreateDirectory(Escritura(carpeta));
-        string nombre = Path.GetFileNameWithoutExtension(rutaOriginal);
-        string extension = Path.GetExtension(rutaOriginal);
-        string huella = Sha256(rutaOriginal);
+        var huellas = rutasOriginales.Select(Sha256).ToList();
 
         for (int n = 1; ; n++)
         {
-            string relativa = Path.Combine(carpeta, n == 1 ? nombre + extension : $"{nombre} ({n}){extension}");
-            string destino = Escritura(relativa);
-            if (!File.Exists(destino))
-            {
-                File.Copy(rutaOriginal, destino);
-                return relativa;
-            }
-            if (Sha256(destino) == huella) return relativa; // ya estaba copiado
+            var relativas = rutasOriginales
+                .Select(r => Path.Combine(carpeta, (n == 1 ? nombreBase : $"{nombreBase} ({n})") + Path.GetExtension(r).ToLowerInvariant()))
+                .ToList();
+            // Sirve si cada destino está libre o ya tiene este mismo archivo (copiado antes).
+            if (!relativas.Select((r, i) => !File.Exists(Escritura(r)) || Sha256(Escritura(r)) == huellas[i]).All(libre => libre))
+                continue;
+
+            for (int i = 0; i < relativas.Count; i++)
+                if (!File.Exists(Escritura(relativas[i]))) File.Copy(rutasOriginales[i], Escritura(relativas[i]));
+            return relativas;
         }
     }
 

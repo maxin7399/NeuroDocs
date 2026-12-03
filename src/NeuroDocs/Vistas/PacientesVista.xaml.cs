@@ -125,6 +125,28 @@ public partial class PacientesVista : UserControl
                 : $"{paciente.Nombre} ya estaba registrado con esos datos.");
     }
 
+    private void ImportarCarpetaButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_entorno is null) return;
+        var dialogo = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Carpeta con los documentos de los pacientes (se leen también sus subcarpetas)",
+        };
+        if (dialogo.ShowDialog(Window.GetWindow(this)) != true) return;
+
+        var ventana = new ImportarCarpetaWindow(_entorno, dialogo.FolderName) { Owner = Window.GetWindow(this) };
+        ventana.ShowDialog();
+        if (ventana.Resumen is not { } r) return;
+
+        Recargar(_paciente?.Id);
+        if (!r.Cancelado && r.PacientesNuevos + r.PacientesActualizados + r.Documentos + r.Ordenes == 0 && r.Avisos.Count == 0)
+            return; // solo se revisaron datos distintos: ya se vio en la ventana
+        string texto = $"Importación {(r.Cancelado ? "detenida" : "terminada")}: {r.PacientesNuevos} paciente(s) nuevo(s), " +
+                       $"{r.PacientesActualizados} actualizado(s), {r.Documentos} documento(s) y {r.Ordenes} orden(es).";
+        Avisar?.Invoke(r.Avisos.Count > 0 || r.Cancelado ? NivelAviso.Advertencia : NivelAviso.Exito,
+                       r.Avisos.Count > 0 ? $"{texto} Hubo {r.Avisos.Count} aviso(s), detallados en la ventana de importación." : texto);
+    }
+
     // ───────────── Ficha ─────────────
 
     private void MostrarFicha(Paciente? paciente)
@@ -391,6 +413,8 @@ public partial class PacientesVista : UserControl
                     "GEMINI" => "Texto sugerido con Gemini y revisado",
                     "CLAUDE" => "Texto sugerido con Claude y revisado",
                     "MANUAL" => "Texto escrito a mano",
+                    _ when d.NombreOriginal is { } original =>
+                        $"Importado{(d.RutaDocx is not null && d.RutaPdf is not null ? " (PDF y Word)" : "")} · era «{Path.GetFileName(original)}»",
                     _ => d.RutaDocx is not null && d.RutaPdf is not null ? "PDF y Word" : "Copia del documento original",
                 };
             return new FilaDocumento(
