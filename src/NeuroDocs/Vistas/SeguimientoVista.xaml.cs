@@ -91,6 +91,7 @@ public partial class SeguimientoVista : UserControl
         if (_resumen?.Pacientes.FirstOrDefault(x => x.PacienteId == pacienteId) is not { } p) return;
         _elegido = p;
         MostrarLista();
+        DetalleScroll.ScrollToHome();
     }
 
     private void Listados_Click(object sender, RoutedEventArgs e)
@@ -234,7 +235,7 @@ public partial class SeguimientoVista : UserControl
             null => "Sin ciclo de tratamiento en este mes.",
             { Alta: { } alta } => $"{c.Texto}. Dado de alta el {alta.ToString("d 'de' MMMM", Colombia)}: egreso de este mes.{desde}",
             { Egreso: true } => $"{c.Texto}: cumple los meses autorizados, egresa este mes.{desde}",
-            _ => $"{c.Texto}{(c.Ingreso ? " (ingreso)" : "")}.{desde}",
+            _ => $"{c.Texto}{(p.Ingreso ? " (ingreso)" : "")}.{desde}",
         };
         bool conAlta = c?.Alta is not null;
         AltaButton.Visibility = conAlta || c is null ? Visibility.Collapsed : Visibility.Visible;

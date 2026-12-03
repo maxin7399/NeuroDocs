@@ -13,6 +13,9 @@ public sealed record SeguimientoPaciente(
     /// <summary>Tiene copago, el mes se cobra (o se cobrará) y no está registrado el pago.</summary>
     public bool CopagoPendiente => !Exento && Resultado.SeCobra && Estado?.CopagoPagadoEn is null;
     public SolicitudOrden Solicitud => Estado?.Solicitud ?? SolicitudOrden.SinSolicitar;
+    /// <summary>Entra este mes: el de la sesión del plan, o el primero de un ciclo nuevo tras un alta.</summary>
+    public bool Ingreso => Resultado.PrimerMes || Ciclo is { Ingreso: true };
+    public bool Egreso => Ciclo is { Egreso: true };
 }
 
 /// <summary>El mes completo: pacientes, sesiones y total a cobrar.</summary>
@@ -25,8 +28,8 @@ public sealed record ResumenSeguimiento(
     public int Nuevos => Pacientes.Count(p => p.Resultado.PrimerMes);
     public int EvolucionesPendientes => Pacientes.Sum(p => p.EvolucionesPendientes);
     public int CopagosPendientes => Pacientes.Count(p => p.CopagoPendiente);
-    public int Ingresos => Pacientes.Count(p => p.Ciclo is { Ingreso: true });
-    public int Egresos => Pacientes.Count(p => p.Ciclo is { Egreso: true });
+    public int Ingresos => Pacientes.Count(p => p.Ingreso);
+    public int Egresos => Pacientes.Count(p => p.Egreso);
     public int SinOrden => Pacientes.Count(p => p.Orden is null && p.Resultado.Casillas.Any(c => c.Estado != EstadoSesion.Cancelada)
                                                 && p.Estado is not { EstaCongelado: true } && p.Estado is not { Abandonado: true });
 }
@@ -40,7 +43,7 @@ public sealed class ServicioSeguimiento(BaseDatos baseDatos)
 {
     private sealed record CitaFila(long Id, long PacienteId, string Inicio, long Minutos, string Estado, string CamposEditados);
     private sealed record PacienteFila(long Id, string Nombre, string Documento, string TipoDocumento,
-                                       string? Modalidad, string? Telefonos, string? TipoCopago);
+                                       string? Modalidad, string? Telefonos, string? TipoCopago, string? FechaInicio);
 
     public ResumenSeguimiento Calcular(DateOnly mes, DateTime ahora)
     {
@@ -80,7 +83,7 @@ public sealed class ServicioSeguimiento(BaseDatos baseDatos)
         var ids = delMes.Select(g => g.Key).Concat(congeladosAntes.Where(id => delAnterior[id].Any())).Distinct().ToList();
 
         var pacientes = c.Query<PacienteFila>(
-            "SELECT id, nombre, documento, tipo_documento, modalidad, telefonos, tipo_copago FROM pacientes WHERE id IN @ids;", new { ids })
+            "SELECT id, nombre, documento, tipo_documento, modalidad, telefonos, tipo_copago, fecha_inicio FROM pacientes WHERE id IN @ids;", new { ids })
             .ToDictionary(p => p.Id);
 
         // Ciclo de cada paciente: todas sus citas no canceladas, meses congelados, altas y meses autorizados.
@@ -111,12 +114,16 @@ public sealed class ServicioSeguimiento(BaseDatos baseDatos)
             lista.Add(new SeguimientoPaciente(id, p.Nombre, $"{p.TipoDocumento} {p.Documento}", p.Modalidad, p.Telefonos, p.TipoCopago,
                 orden, estado, SeguimientoMes.Calcular(entrada, ahora), pendientes.GetValueOrDefault(id),
                 parametros.ValorCopago(p.TipoCopago),
-                CicloTratamiento.Calcular(mes, todas[id], congelados[id], altas[id], autorizados[id]),
+                CicloTratamiento.Calcular(mes, todas[id], congelados[id], altas[id], autorizados[id], Fecha(p.FechaInicio)),
                 Observacion(mes, todas[id], estado?.EstaCongelado == true, congeladosAntes.Contains(id))));
         }
 
         return new ResumenSeguimiento(mes, lista.OrderBy(x => x.Nombre, StringComparer.CurrentCultureIgnoreCase).ToList(), valorSesion);
     }
+
+    private static DateOnly? Fecha(string? texto) =>
+        DateOnly.TryParseExact(texto, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                               System.Globalization.DateTimeStyles.None, out var d) ? d : null;
 
     /// <summary>Observación automática de una orden congelada, en el mes congelado y en el siguiente.</summary>
     private static string? Observacion(DateOnly mes, IEnumerable<DateTime> citas, bool congelado, bool congeladoAntes)

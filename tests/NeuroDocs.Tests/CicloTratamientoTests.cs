@@ -13,17 +13,18 @@ public class CicloTratamientoTests
         fechas.Select(f => new DateTime(2026, f.Mes, f.Dia, 9, 0, 0)).ToArray();
 
     private static EstadoCiclo? Calcular(DateOnly mes, DateTime[] citas, DateOnly[]? congelados = null, DateOnly[]? altas = null,
-                                         OrdenCiclo[]? ordenes = null) =>
-        CicloTratamiento.Calcular(mes, citas, congelados ?? [], altas ?? [], ordenes ?? []);
+                                         OrdenCiclo[]? ordenes = null, DateOnly? inicio = null) =>
+        CicloTratamiento.Calcular(mes, citas, congelados ?? [], altas ?? [], ordenes ?? [], inicio);
 
     private static readonly DateTime[] TresMeses = Citas((9, 7), (9, 14), (10, 5), (10, 12), (11, 2), (11, 9));
 
     [Fact]
-    public void PrimerMes_EsIngreso()
+    public void PrimerMes_DelPrimerCiclo_NoEsIngresoPorSiSolo()
     {
+        // El primer ingreso lo marca la sesión del plan (SeguimientoMes.PrimerMes): lo importado puede empezar a mitad.
         var e = Calcular(Sep, TresMeses, ordenes: [new(Sep, 3)])!;
 
-        Assert.True(e.Ingreso);
+        Assert.False(e.Ingreso);
         Assert.False(e.Egreso);
         Assert.Equal("Mes 1 de 3", e.Texto);
         Assert.Equal(new DateOnly(2026, 9, 7), e.Inicio);
@@ -75,6 +76,17 @@ public class CicloTratamientoTests
         Assert.True(diciembre.Ingreso);
         Assert.Equal("Mes 1 de 2", diciembre.Texto);              // la orden de septiembre era del ciclo anterior
         Assert.Equal(new DateOnly(2026, 12, 1), diciembre.Inicio);
+    }
+
+    [Fact]
+    public void FechaDeInicioAnterior_SumaLosMesesPrevios()
+    {
+        // Venía desde agosto (según la ficha), pero el calendario importado empieza en septiembre.
+        var e = Calcular(Oct, TresMeses, ordenes: [new(Sep, 3)], inicio: new DateOnly(2026, 8, 10))!;
+
+        Assert.Equal(3, e.MesDelCiclo);
+        Assert.True(e.Egreso);
+        Assert.Equal(new DateOnly(2026, 8, 10), e.Inicio);
     }
 
     [Fact]

@@ -14,7 +14,8 @@ public class ListadosMesTests : IDisposable
     private static readonly DateOnly Nov = new(2026, 11, 1);
     private static readonly DateTime Ahora = new(2026, 12, 1);
 
-    // Laura viene desde octubre (3 meses autorizados: egresa en noviembre); Sofía, menor, empieza en noviembre.
+    // Laura viene desde septiembre (3 meses autorizados: egresa en noviembre); Sofía, menor, empieza en noviembre
+    // con la sesión del plan (30 min).
     private const string Laura = @"LAURA PEREZ RIOS\,48A\,CC 1234567890\,TEL:3000000000";
     private const string Sofia = @"SOFIA MARTINEZ GOMEZ\,12A\,TI 1098765432";
 
@@ -24,12 +25,12 @@ public class ListadosMesTests : IDisposable
         _bd.Inicializar();
         _listados = new ListadosMes(_bd);
 
-        string Evento(string uid, int mes, int dia, string titulo) =>
+        string Evento(string uid, int mes, int dia, string titulo, string fin = "100000") =>
             $"BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTART;TZID=America/Bogota:2026{mes:00}{dia:00}T090000\r\n" +
-            $"DTEND;TZID=America/Bogota:2026{mes:00}{dia:00}T100000\r\nSUMMARY:{titulo}\r\nEND:VEVENT\r\n";
+            $"DTEND;TZID=America/Bogota:2026{mes:00}{dia:00}T{fin}\r\nSUMMARY:{titulo}\r\nEND:VEVENT\r\n";
         new RegistroCitas(_bd).Importar(LectorCalendario.LeerTexto("BEGIN:VCALENDAR\r\n" +
             Evento("l1", 9, 7, Laura) + Evento("l2", 10, 5, Laura) + Evento("l3", 11, 2, Laura) + Evento("l4", 11, 9, Laura) +
-            Evento("s1", 11, 3, Sofia) + Evento("s2", 11, 10, Sofia) + "END:VCALENDAR\r\n"),
+            Evento("s1", 11, 3, Sofia, "093000") + Evento("s2", 11, 10, Sofia) + "END:VCALENDAR\r\n"), // s1: sesión del plan, 30 min
             null, AutorCambio.Importacion, Ahora);
 
         using var c = _bd.Abrir();

@@ -68,6 +68,18 @@ public partial class PacientesVista : UserControl
         var fila = filas.FirstOrDefault(f => f.Paciente.Id == id);
         ListaPacientes.SelectedItem = fila;
         if (fila is null) MostrarFicha(null);
+        else if (fila.Paciente.Id == _paciente?.Id)
+        {
+            // Mismo paciente: lo de solo lectura (órdenes, citas, documentos) pudo cambiar en otro módulo.
+            // Los datos se redibujan solo si no hay cambios sin guardar.
+            if (HayCambios())
+            {
+                LlenarOrdenes(fila.Paciente);
+                LlenarCitas(fila.Paciente);
+                LlenarDocumentos(fila.Paciente);
+            }
+            else MostrarFicha(fila.Paciente);
+        }
     }
 
     private static string Detalle(Paciente p) => string.Join(" · ", new[]
@@ -308,6 +320,7 @@ public partial class PacientesVista : UserControl
         var ordenes = _entorno.Ordenes.DePaciente(p.Id)
             .Where(o => o.Meses is > 0 && o.Mes is not null)
             .Select(o => new OrdenCiclo(MesDeOrden.DesdeClave(o.Mes!), (int)o.Meses!.Value)).ToList();
+        DateOnly? inicio = DateOnly.TryParseExact(p[ColumnasPaciente.FechaInicio], "yyyy-MM-dd", out var fi) ? fi : null;
         var validas = citas.Where(c => c.EstadoCita != EstadoCita.Cancelada).Select(c => c.FechaInicio).ToList();
         var es = new System.Globalization.CultureInfo("es-CO");
 
@@ -315,19 +328,21 @@ public partial class PacientesVista : UserControl
             .OrderByDescending(g => g.Key)
             .Select(g =>
             {
-                var ciclo = CicloTratamiento.Calcular(g.Key, validas, congelados, altas, ordenes);
+                var ciclo = CicloTratamiento.Calcular(g.Key, validas, congelados, altas, ordenes, inicio);
                 string clave = MesDeOrden.Clave(g.Key);
                 string estadoCiclo = string.Join(" · ", new[]
                 {
                     ciclo?.Texto,
-                    ciclo is { Ingreso: true } ? "ingreso" : null,
+                    ciclo is { Ingreso: true } || (ciclo is not null && g.Any(c => c.Minutos == 30)) ? "ingreso" : null,
                     ciclo is { Egreso: true } e ? (e.Alta is null ? "egreso" : "alta") : null,
                     congelados.Contains(g.Key) ? "congelado" : null,
                     abandonos.Contains(clave) ? "abandono" : null,
                 }.Where(t => t is not null));
-                int asistio = g.Count(c => c.EstadoCita == EstadoCita.Normal && c.FechaInicio <= DateTime.Now);
+                // Como en Seguimiento: lo marcado a mano como asistido cuenta aunque la hora no haya pasado.
+                bool Asistio(Cita c) => c.EstadoCita == EstadoCita.Normal && (c.FechaInicio <= DateTime.Now || c.MarcadaAMano);
+                int asistio = g.Count(Asistio);
                 int falto = g.Count(c => c.EstadoCita == EstadoCita.NoAsistio);
-                int agendadas = g.Count(c => c.EstadoCita == EstadoCita.Normal && c.FechaInicio > DateTime.Now);
+                int agendadas = g.Count(c => c.EstadoCita == EstadoCita.Normal && !Asistio(c));
                 int canceladas = g.Count(c => c.EstadoCita == EstadoCita.Cancelada);
                 string resumen = string.Join(", ", new[]
                 {

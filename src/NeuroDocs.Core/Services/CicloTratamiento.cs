@@ -3,6 +3,7 @@ namespace NeuroDocs.Services;
 /// <summary>Una orden con sus meses autorizados, para el ciclo: <paramref name="Mes"/> es el mes al que corresponde.</summary>
 public sealed record OrdenCiclo(DateOnly Mes, int Meses);
 
+/// <param name="Ingreso">Primer mes de un ciclo nuevo tras un alta (el primer ingreso lo marca la sesión del plan).</param>
 /// <summary>
 /// Dónde está un paciente dentro de su tratamiento en un mes: desde cuándo viene, qué mes del ciclo es (sin contar
 /// los congelados), cuántos meses autorizó la EPS y si ese mes es de ingreso o de egreso.
@@ -30,21 +31,36 @@ public static class CicloTratamiento
 
     /// <param name="citas">Citas que no se cancelaron (asistidas, agendadas o con inasistencia).</param>
     /// <param name="altas">Fechas de alta del paciente.</param>
+    /// <param name="inicioConocido">
+    /// Fecha de inicio de la ficha (la del Excel del profesional): si es anterior a la primera cita importada, el
+    /// primer ciclo empieza ahí y los meses entre esa fecha y la primera cita cuentan como meses del ciclo.
+    /// </param>
     /// <returns>Nulo si en ese mes el paciente no está en ningún ciclo.</returns>
     public static EstadoCiclo? Calcular(DateOnly mes, IEnumerable<DateTime> citas, IEnumerable<DateOnly> congelados,
-                                        IEnumerable<DateOnly> altas, IEnumerable<OrdenCiclo> ordenes)
+                                        IEnumerable<DateOnly> altas, IEnumerable<OrdenCiclo> ordenes, DateOnly? inicioConocido = null)
     {
         mes = Primero(mes);
-        var tramo = Tramos(citas, altas)
-            .LastOrDefault(t => t.PrimerMes <= mes && (t.Alta is not { } alta || Primero(alta) >= mes));
+        var tramos = Tramos(citas, altas);
+        var tramo = tramos.LastOrDefault(t => t.PrimerMes <= mes && (t.Alta is not { } alta || Primero(alta) >= mes));
         if (tramo is null) return null;
+        bool primero = ReferenceEquals(tramo, tramos[0]);
 
         var mesesCongelados = congelados.Select(Primero).ToHashSet();
         var mesesConCitas = tramo.Citas.Select(Mes).Distinct().Where(m => m <= mes && !mesesCongelados.Contains(m)).ToList();
         int mesDelCiclo = mesesConCitas.Count;
         bool cuentaEsteMes = mesesConCitas.Contains(mes);
+        var inicio = DateOnly.FromDateTime(tramo.Citas[0]);
 
-        int? autorizados = ordenes.Where(o => Primero(o.Mes) >= tramo.PrimerMes && Primero(o.Mes) <= mes && o.Meses > 0)
+        // Venía de antes de lo importado: se suman los meses previos (sin los congelados).
+        if (primero && inicioConocido is { } conocido && Primero(conocido) < tramo.PrimerMes)
+        {
+            for (var m = Primero(conocido); m < tramo.PrimerMes; m = m.AddMonths(1))
+                if (!mesesCongelados.Contains(m)) mesDelCiclo++;
+            inicio = conocido;
+        }
+
+        var desde = primero ? DateOnly.MinValue : tramo.PrimerMes;
+        int? autorizados = ordenes.Where(o => Primero(o.Mes) >= desde && Primero(o.Mes) <= mes && o.Meses > 0)
                                   .OrderBy(o => o.Mes).LastOrDefault()?.Meses;
 
         bool porAlta = tramo.Alta is { } a && Primero(a) == mes;
@@ -54,8 +70,10 @@ public static class CicloTratamiento
                       : porMeses ? DateOnly.FromDateTime(tramo.Citas.Where(c => Mes(c) == mes).Max())
                       : null;
 
-        return new EstadoCiclo(DateOnly.FromDateTime(tramo.Citas[0]), fin, mesDelCiclo, autorizados,
-                               Ingreso: tramo.PrimerMes == mes, egreso, porAlta ? tramo.Alta : null);
+        // El ingreso del primer ciclo lo marca la sesión del plan (primer mes del seguimiento); el de un ciclo
+        // nuevo tras un alta, su primer mes.
+        return new EstadoCiclo(inicio, fin, mesDelCiclo, autorizados,
+                               Ingreso: !primero && tramo.PrimerMes == mes, egreso, porAlta ? tramo.Alta : null);
     }
 
     /// <summary>Observación para la relación administrativa de un mes congelado (o del siguiente, que cobra sus citas).</summary>

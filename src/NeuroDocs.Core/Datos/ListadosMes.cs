@@ -131,7 +131,7 @@ public sealed class ListadosMes(BaseDatos baseDatos)
         foreach (var f in filas)
         {
             var ciclo = f.P.Ciclo;
-            if (ciclo is { Ingreso: true }) lista.Add((0, f, "Ingreso", null));
+            if (f.P.Ingreso) lista.Add((0, f, "Ingreso", null));
             if (ciclo is { Egreso: true }) lista.Add((1, f, ciclo.Alta is null ? "Egreso (meses cumplidos)" : "Egreso (alta)", Fecha(ciclo.Fin)));
             else if (f.Abandono) lista.Add((1, f, "Egreso (abandono)", Fecha(UltimaCita(f.P))));
         }
