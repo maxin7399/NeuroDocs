@@ -129,7 +129,12 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
         var diferencias = new List<(long, string, IReadOnlyList<Diferencia>)>();
         foreach (var grupo in calendario.Citas.GroupBy(x => x.Paciente.Documento))
         {
-            var linea = grupo.OrderByDescending(x => x.Inicio).First().Paciente; // el título más reciente
+            // El nombre que más se repite en sus títulos (una marca ilegible pegada al nombre en una sola cita no lo
+            // ensucia); a igualdad, el del título más reciente, que trae la edad y el teléfono al día.
+            var linea = grupo
+                .GroupBy(x => TextoUtil.Normalizar(x.Paciente.Nombre))
+                .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(x => x.Inicio))
+                .First().OrderByDescending(x => x.Inicio).First().Paciente;
             var existente = RegistroPacientes.ObtenerPorDocumento(c, tx, linea.Documento);
             var valores = new Dictionary<string, string?> { [ColumnasPaciente.Nombre] = linea.Nombre };
             if (existente is null || string.IsNullOrWhiteSpace(existente[ColumnasPaciente.Edad])) valores[ColumnasPaciente.Edad] = linea.Edad;

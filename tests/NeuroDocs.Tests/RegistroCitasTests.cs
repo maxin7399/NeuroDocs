@@ -133,6 +133,15 @@ public class RegistroCitasTests : IDisposable
     }
 
     [Fact]
+    public void MarcaIlegible_NoEnsuciaElNombre()
+    {
+        Importar(Calendario(Evento("a", 3, Laura), Evento("b", 10, Laura), Evento("c", 17, "NO ASSSTTTIIO " + Laura)));
+
+        var laura = _pacientes.ObtenerPorDocumento(new DocumentoIdentidad("CC", "1234567890"))!;
+        Assert.Equal("Laura Perez Rios", laura[ColumnasPaciente.Nombre]);
+    }
+
+    [Fact]
     public void MarcarEvolucion_SaleDePendientes()
     {
         Importar(Calendario(Evento("b", 20, Laura)));
