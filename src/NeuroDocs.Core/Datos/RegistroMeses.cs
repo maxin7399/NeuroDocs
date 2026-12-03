@@ -44,6 +44,14 @@ public sealed class RegistroMeses(BaseDatos baseDatos)
                                                   new { pacienteId, clave = MesDeOrden.Clave(mes) });
     }
 
+    /// <summary>Todos los meses registrados de un paciente, del más antiguo al más reciente.</summary>
+    public IReadOnlyList<MesPaciente> DelPaciente(long pacienteId)
+    {
+        using var c = baseDatos.Abrir();
+        return c.Query<MesPaciente>($"SELECT {Columnas} FROM meses_paciente WHERE paciente_id = @pacienteId ORDER BY mes;",
+                                    new { pacienteId }).ToList();
+    }
+
     /// <summary>Congelar la orden del mes: no se cobra; sus citas se cobran con las del mes siguiente.</summary>
     public void Congelar(long pacienteId, DateOnly mes, bool congelado, AutorCambio autor) =>
         Cambiar(pacienteId, mes, autor, ("congelado", congelado ? 1L : 0L));

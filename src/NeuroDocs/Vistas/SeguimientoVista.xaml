@@ -243,6 +243,14 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
+                            <TextBlock Text="Tratamiento" FontWeight="SemiBold" Margin="0,14,0,4"/>
+                            <TextBlock x:Name="CicloText" TextWrapping="Wrap"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <Button x:Name="AltaButton" Content="Dar de alta…" Style="{StaticResource BotonEnlaceStyle}" Click="Alta_Click"/>
+                                <Button x:Name="QuitarAltaButton" Content="Quitar el alta" Style="{StaticResource BotonEnlaceStyle}"
+                                        Click="QuitarAlta_Click" Visibility="Collapsed"/>
+                            </StackPanel>
+
                             <TextBlock Text="Este mes" FontWeight="SemiBold" Margin="0,14,0,4"/>
                             <CheckBox x:Name="CongeladoCheck" Margin="0,2" Click="CongeladoCheck_Click">
                                 <TextBlock TextWrapping="Wrap" Text="Orden congelada: no se cobra; sus citas se cobran con las del mes siguiente"/>
@@ -250,6 +258,8 @@
                             <CheckBox x:Name="AbandonoCheck" Margin="0,2" Click="AbandonoCheck_Click">
                                 <TextBlock TextWrapping="Wrap" Text="Abandonó: este mes no se cobra"/>
                             </CheckBox>
+                            <TextBlock x:Name="ObservacionText" Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap"
+                                       Margin="0,4,0,0" Visibility="Collapsed"/>
 
                             <DockPanel Margin="0,8,0,0">
                                 <TextBlock Text="Sesiones de la orden" VerticalAlignment="Center" Margin="0,0,8,0"/>

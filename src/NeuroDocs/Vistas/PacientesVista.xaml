@@ -172,6 +172,8 @@
                                          Content="Datos" IsChecked="True" Checked="Pestana_Checked"/>
                             <RadioButton x:Name="OrdenesPestana" GroupName="Ficha" Style="{StaticResource PestanaStyle}"
                                          Content="Órdenes" Checked="Pestana_Checked"/>
+                            <RadioButton x:Name="CitasPestana" GroupName="Ficha" Style="{StaticResource PestanaStyle}"
+                                         Content="Citas" Checked="Pestana_Checked"/>
                             <RadioButton x:Name="DocumentosPestana" GroupName="Ficha" Style="{StaticResource PestanaStyle}"
                                          Content="Documentos" Checked="Pestana_Checked"/>
                         </StackPanel>
@@ -209,6 +211,41 @@
                                 </ItemsControl>
                                 <TextBlock x:Name="OrdenesVaciaText" Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap"
                                            Text="Aún no hay órdenes registradas. Se registran al guardar en la base desde el plan o el informe."/>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- Citas, por mes -->
+                        <ScrollViewer x:Name="CitasScroll" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                            <StackPanel>
+                                <ItemsControl x:Name="CitasMesLista">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{StaticResource FondoBotonBrush}" BorderBrush="{StaticResource BordeTarjetaBrush}"
+                                                    BorderThickness="1" CornerRadius="12" Padding="14,8" Margin="0,0,0,8">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" MinWidth="150"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Mes}" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{Binding Ciclo}" Style="{StaticResource TextoSecundarioStyle}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Resumen}" TextWrapping="Wrap"/>
+                                                        <TextBlock Text="{Binding Fechas}" Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap"/>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="2" Content="Ver en Seguimiento" Style="{StaticResource BotonEnlaceStyle}"
+                                                            VerticalAlignment="Center" Click="VerMesSeguimiento_Click" Tag="{Binding Fecha}"
+                                                            ToolTip="Congelar, abandono, copago, alta y asistencia de este mes"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="CitasVaciaText" Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap"
+                                           Text="Aún no hay citas. Salen del calendario importado en Seguimiento."/>
                             </StackPanel>
                         </ScrollViewer>
 

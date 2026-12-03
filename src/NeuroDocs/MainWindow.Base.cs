@@ -43,6 +43,11 @@ public partial class MainWindow
         PacientesVista.Entorno = _entorno;
         PacientesVista.Avisar += (nivel, mensaje, acciones) => MostrarAviso((TipoAviso)(int)nivel, mensaje, acciones);
         PacientesVista.NuevoDocumentoSolicitado += AbrirDocumentoDePaciente;
+        PacientesVista.SeguimientoSolicitado += (mes, pacienteId) =>
+        {
+            SeguimientoModoRadio.IsChecked = true;
+            SeguimientoVista.MostrarPaciente(mes, pacienteId);
+        };
         SeguimientoVista.Entorno = _entorno;
         SeguimientoVista.Avisar += (nivel, mensaje, acciones) => MostrarAviso((TipoAviso)(int)nivel, mensaje, acciones);
         Closing += ConfirmarCierre;

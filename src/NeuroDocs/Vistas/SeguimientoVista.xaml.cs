@@ -81,6 +81,18 @@ public partial class SeguimientoVista : UserControl
         Recargar();
     }
 
+    /// <summary>Abre un mes con un paciente elegido (desde la pestaña Citas de la ficha).</summary>
+    public void MostrarPaciente(DateOnly mes, long pacienteId)
+    {
+        _mes = new DateOnly(mes.Year, mes.Month, 1);
+        FiltroTodos.IsChecked = true;
+        _elegido = null;
+        Recargar();
+        if (_resumen?.Pacientes.FirstOrDefault(x => x.PacienteId == pacienteId) is not { } p) return;
+        _elegido = p;
+        MostrarLista();
+    }
+
     private void MesAnterior_Click(object sender, RoutedEventArgs e) { _mes = _mes.AddMonths(-1); _elegido = null; Recargar(); }
     private void MesSiguiente_Click(object sender, RoutedEventArgs e) { _mes = _mes.AddMonths(1); _elegido = null; Recargar(); }
 
@@ -131,6 +143,7 @@ public partial class SeguimientoVista : UserControl
         {
             p.Documento,
             r.PrimerMes ? "Nuevo" : null,
+            p.Ciclo is { Egreso: true } c ? (c.Alta is null ? "Egreso" : "Alta") : null,
             p.Modalidad is { } m ? TextoUtil.MayusculaInicial(m) : null,
             p.Exento ? null : $"Copago {p.TipoCopago} %",
         }.Where(t => t is not null));
@@ -204,6 +217,58 @@ public partial class SeguimientoVista : UserControl
 
     private sealed record Evolucion(long Id, string Texto);
 
+    // ───────────── Ciclo y alta ─────────────
+
+    private void MostrarCiclo(SeguimientoPaciente p)
+    {
+        var c = p.Ciclo;
+        string desde = c is null ? "" : $" Inicio: {c.Inicio.ToString("d 'de' MMMM 'de' yyyy", Colombia)}.";
+        CicloText.Text = c switch
+        {
+            null => "Sin ciclo de tratamiento en este mes.",
+            { Alta: { } alta } => $"{c.Texto}. Dado de alta el {alta.ToString("d 'de' MMMM", Colombia)}: egreso de este mes.{desde}",
+            { Egreso: true } => $"{c.Texto}: cumple los meses autorizados, egresa este mes.{desde}",
+            _ => $"{c.Texto}{(c.Ingreso ? " (ingreso)" : "")}.{desde}",
+        };
+        bool conAlta = c?.Alta is not null;
+        AltaButton.Visibility = conAlta || c is null ? Visibility.Collapsed : Visibility.Visible;
+        QuitarAltaButton.Visibility = conAlta ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Cierra el ciclo en la fecha de la última cita (no cancelada) hasta el fin del mes que se está viendo.</summary>
+    private void Alta_Click(object sender, RoutedEventArgs e)
+    {
+        if (_entorno is null || _elegido is not { Ciclo: { } ciclo } p) return;
+        var finMes = _mes.AddMonths(1).ToDateTime(TimeOnly.MinValue);
+        var citas = _entorno.Citas.DePaciente(p.PacienteId).Where(c => c.Eliminada == 0 && c.EstadoCita != EstadoCita.Cancelada).ToList();
+        var ultima = citas.Where(c => c.FechaInicio < finMes && c.FechaInicio <= DateTime.Now).Select(c => c.FechaInicio).DefaultIfEmpty().Max();
+        var fecha = ultima == default ? DateOnly.FromDateTime(DateTime.Today) : DateOnly.FromDateTime(ultima);
+        int despues = citas.Count(c => DateOnly.FromDateTime(c.FechaInicio) > fecha);
+
+        string mensaje = $"Se dará de alta a {p.Nombre} con fecha del {fecha.ToString("d 'de' MMMM 'de' yyyy", Colombia)} (su última cita). " +
+                         "Aparecerá como egreso de ese mes; si vuelve con una orden nueva, empieza otro ciclo.";
+        if (despues > 0)
+            mensaje += $"\n\nOjo: tiene {despues} cita(s) después de esa fecha en el calendario; contarán como un ciclo nuevo.";
+        if (Dialogo.Mostrar(mensaje + "\n\n¿Dar de alta?", "Alta", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+
+        long cicloId = 0;
+        Cambiar((en, id) => cicloId = en.Ciclos.DarDeAlta(id, fecha, ciclo.Inicio, ciclo.MesesAutorizados, AutorCambio.Usuario),
+                $"{p.Nombre} quedó de alta.",
+                (en, _) => en.Ciclos.QuitarAlta(cicloId, AutorCambio.Usuario));
+    }
+
+    private void QuitarAlta_Click(object sender, RoutedEventArgs e)
+    {
+        if (_entorno is null || _elegido is not { Ciclo.Alta: { } alta } p) return;
+        var guardado = _entorno.Ciclos.DelPaciente(p.PacienteId).LastOrDefault(c => c.Alta == alta);
+        if (guardado is null) return;
+        if (Dialogo.Mostrar($"Se quitará el alta del {alta.ToString("d 'de' MMMM", Colombia)}: {p.Nombre} sigue en tratamiento. ¿Quitarla?",
+                            "Alta", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+        Cambiar((en, _) => en.Ciclos.QuitarAlta(guardado.Id, AutorCambio.Usuario), "Se quitó el alta.");
+    }
+
     private void MostrarDetalle(SeguimientoPaciente? p)
     {
         _elegido = p;
@@ -216,7 +281,7 @@ public partial class SeguimientoVista : UserControl
         DetalleNombre.Text = p.Nombre;
         DetalleDocumento.Text = p.Documento;
         DetalleEtiquetas.Children.Clear();
-        foreach (var t in new[] { r.PrimerMes ? "Primer mes" : null, p.Modalidad is { } m ? TextoUtil.MayusculaInicial(m) : null,
+        foreach (var t in new[] { r.PrimerMes ? "Primer mes" : null, p.Ciclo is { Egreso: true } ? "Egreso" : null, p.Modalidad is { } m ? TextoUtil.MayusculaInicial(m) : null,
                                   p.Exento ? "Exento" : $"Copago {p.TipoCopago} %" })
             if (t is not null)
                 DetalleEtiquetas.Children.Add(new Border { Style = (Style)FindResource("EtiquetaStyle"), Child = new TextBlock { Text = t, FontSize = 12 } });
@@ -227,6 +292,10 @@ public partial class SeguimientoVista : UserControl
             : $"{r.Asistencias} asistencia(s), {r.Inasistencias} inasistencia(s)";
         AvisosLista.ItemsSource = r.Avisos;
         CitasLista.ItemsSource = r.Casillas.Select(CrearCasilla).ToList();
+
+        MostrarCiclo(p);
+        ObservacionText.Text = p.Observacion ?? "";
+        ObservacionText.Visibility = p.Observacion is null ? Visibility.Collapsed : Visibility.Visible;
 
         CongeladoCheck.IsChecked = p.Estado?.EstaCongelado == true;
         AbandonoCheck.IsChecked = p.Estado?.Abandonado == true;
