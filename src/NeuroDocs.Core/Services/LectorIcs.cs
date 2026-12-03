@@ -145,7 +145,7 @@ public static class LectorIcs
         int intervalo = int.TryParse(partes.GetValueOrDefault("INTERVAL"), out int i) && i > 0 ? i : 1;
         int? cuenta = int.TryParse(partes.GetValueOrDefault("COUNT"), out int c) ? c : null;
         DateTime? hasta = partes.TryGetValue("UNTIL", out var u) && TryFecha(new Propiedad("UNTIL", [], u), out var h) ? h : null;
-        if (hasta is { } fechaHasta && u.Length == 8) hasta = fechaHasta.AddDays(1).AddTicks(-1); // UNTIL de solo fecha: incluye ese día
+        if (hasta is { } fechaHasta && u!.Length == 8) hasta = fechaHasta.AddDays(1).AddTicks(-1); // UNTIL de solo fecha: incluye ese día
 
         if (frecuencia is not ("WEEKLY" or "DAILY"))
         {

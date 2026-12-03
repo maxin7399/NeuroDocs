@@ -24,6 +24,10 @@ public sealed class Entorno : IDisposable
     public RegistroPacientes Pacientes { get; }
     public RegistroOrdenes Ordenes { get; }
     public RegistroDocumentos RegistroDocumentos { get; }
+    public RegistroCitas Citas { get; }
+    public RegistroMeses Meses { get; }
+    public Parametros Parametros { get; }
+    public ServicioSeguimiento Seguimiento { get; }
 
     public bool EsPrueba => Modo == ModoEntorno.Prueba;
 
@@ -39,6 +43,10 @@ public sealed class Entorno : IDisposable
         Pacientes = new RegistroPacientes(baseDatos);
         Ordenes = new RegistroOrdenes(baseDatos);
         RegistroDocumentos = new RegistroDocumentos(baseDatos);
+        Citas = new RegistroCitas(baseDatos);
+        Meses = new RegistroMeses(baseDatos);
+        Parametros = new Parametros(baseDatos);
+        Seguimiento = new ServicioSeguimiento(baseDatos);
     }
 
     /// <summary>El de todos los días: la base de %AppData% y la carpeta de documentos configurada.</summary>

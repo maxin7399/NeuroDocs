@@ -43,6 +43,8 @@ public partial class MainWindow
         PacientesVista.Entorno = _entorno;
         PacientesVista.Avisar += (nivel, mensaje) => MostrarAviso((TipoAviso)(int)nivel, mensaje);
         PacientesVista.NuevoDocumentoSolicitado += AbrirDocumentoDePaciente;
+        SeguimientoVista.Entorno = _entorno;
+        SeguimientoVista.Avisar += (nivel, mensaje) => MostrarAviso((TipoAviso)(int)nivel, mensaje);
         ContentRendered += (_, _) => TareasAlAbrir();
     }
 
@@ -116,6 +118,7 @@ public partial class MainWindow
         {
             _entorno = nuevo;
             PacientesVista.Entorno = nuevo;
+            SeguimientoVista.Entorno = nuevo;
         }
         else
         {
@@ -329,6 +332,7 @@ public partial class MainWindow
         FranjaPrueba.Visibility = prueba ? Visibility.Visible : Visibility.Collapsed;
         ModoPruebaTexto.Text = prueba ? "Salir de prueba" : "Modo de prueba";
         PacientesVista.Entorno = entorno;
+        SeguimientoVista.Entorno = entorno;
         if (_lectura is { } l) EvaluarEstadoEnBase(l.Paciente, l.Orden);
     }
 

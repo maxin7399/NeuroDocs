@@ -68,8 +68,8 @@ Ninguna bloquea la fase 2. Solo confirmar con el profesional, cuando vea la app:
 
 1. La lista de diagnósticos de «afectación severa» (arriba).
 2. Las columnas del listado de egresos e ingresos (abajo). Dijo que le sirve un Excel para copiar y pegar con nombre, fechas de inicio y fin, diagnóstico, etc.
-3. Tres pacientes tienen citas en noviembre y no están en la relación de cuenta de cobro: uno con la orden PENDIENTE (se entiende: sin orden no se cobra) y dos sin explicación en el Excel. ¿Por qué no se cobraron? Con ellos fuera, el cálculo da exactamente 448 sesiones = $6.228.096.
-4. Dos pacientes tienen paquete de 8 sesiones (no 10): la app lo toma de la orden; confirmar que esas órdenes dicen 8 sesiones mensuales.
+3. ~~Tres pacientes con citas en noviembre fuera de la relación~~ **Respondido (2 de diciembre)**: dos abandonaron y una congeló el mes (retoma en diciembre); ninguno se cobra. El calendario no lo muestra (sus citas no tienen «NO ASISTIO»): se marca a mano en Seguimiento («Abandonó» / «Orden congelada»).
+4. ~~Paquete de 8 sesiones~~ **Confirmado**: esas órdenes dicen 8 sesiones mensuales. Las órdenes que vienen del Excel no traen las sesiones: se corrigen en Seguimiento («Sesiones de la orden») o al cargar el PDF.
 5. Citas canceladas: el calendario real no tiene ninguna. Supuesto actual: una cita con «CANCELADA» (o «REPROGRAMADA», «APLAZADA») en el título no cuenta ni como asistencia ni como inasistencia. Preguntar si es así o si prefiere borrarlas del calendario.
 6. La marca de inasistencia se reconoce aunque esté mal escrita («NO ASITIO», «NOASISTIO», «INASISTENCIA», «NO VINO», «NO SE CONECTÓ»…). Si está tan mal escrita que no se puede adivinar («NO ASSSTTTIIO»), la app no la marca y avisa al importar con la fecha y el título. Recomendarle escribir siempre «NO ASISTIO» al inicio del título.
 

@@ -142,6 +142,8 @@
                     <StackPanel>
                         <RadioButton x:Name="PacientesModoRadio" GroupName="Modo" Style="{StaticResource ModuloLateralStyle}"
                                      Tag="&#xE716;" Content="Pacientes" ToolTip="Pacientes: lista, ficha, órdenes y documentos" Checked="Modo_Checked"/>
+                        <RadioButton x:Name="SeguimientoModoRadio" GroupName="Modo" Style="{StaticResource ModuloLateralStyle}"
+                                     Tag="&#xE787;" Content="Seguimiento" ToolTip="Seguimiento del mes: citas, cobro, copagos y evoluciones" Checked="Modo_Checked"/>
                         <RadioButton x:Name="PlanModoRadio" GroupName="Modo" IsChecked="True" Style="{StaticResource ModuloLateralStyle}"
                                      Tag="&#xE8A5;" Content="Plan" ToolTip="Plan de rehabilitación" Checked="Modo_Checked"/>
                         <RadioButton x:Name="InformeModoRadio" GroupName="Modo" Style="{StaticResource ModuloLateralStyle}"
@@ -558,6 +560,10 @@
             <!-- ───── Pacientes: lista y ficha ───── -->
             <v:PacientesVista Grid.Row="0" Grid.RowSpan="2" x:Name="PacientesVista" Visibility="Collapsed"
                               Margin="24,14,24,0" MaxWidth="1496"/>
+
+            <!-- ───── Seguimiento del mes ───── -->
+            <v:SeguimientoVista Grid.Row="0" Grid.RowSpan="2" x:Name="SeguimientoVista" Visibility="Collapsed"
+                                Margin="24,14,24,0" MaxWidth="1496"/>
 
             <!-- ───── Barra de avisos ───── -->
             <Border Grid.Row="2" x:Name="AvisoBorder" Visibility="Collapsed" CornerRadius="14" MaxWidth="1488"

@@ -22,13 +22,15 @@ public sealed record CasillaSesion(DateTime Fecha, EstadoSesion Estado, bool EsP
 /// <param name="Arrastradas">Citas del mes anterior congelado, que se cobran con las de este.</param>
 /// <param name="TieneOrden">Si no hay orden de cobro del mes, no se cobra.</param>
 /// <param name="PrimerMes">Nulo: es primer mes si hay una cita de 30 minutos (la del plan).</param>
+/// <param name="Abandono">El paciente dejó de venir este mes: no se cobra (aunque el calendario muestre citas).</param>
 public sealed record EntradaSeguimiento(
     IReadOnlyList<CitaSeguimiento> Citas,
     int Paquete = 10,
     bool Congelado = false,
     IReadOnlyList<CitaSeguimiento>? Arrastradas = null,
     bool TieneOrden = true,
-    bool? PrimerMes = null);
+    bool? PrimerMes = null,
+    bool Abandono = false);
 
 /// <param name="Casillas">S1, S2… en orden de fecha.</param>
 /// <param name="PaqueteDelMes">Sesiones que se pueden cobrar: el paquete, una menos en el primer mes.</param>
@@ -84,6 +86,7 @@ public static class SeguimientoMes
             false, 0, new Dictionary<int, int>(), 0, cerrado, estado, avisos);
 
         if (citas.Count == 0 && arrastradas.Count == 0) return Sin("Sin citas este mes.");
+        if (entrada.Abandono) return Sin("Abandonó: este mes no se cobra.");
         if (entrada.Congelado) return Sin("Orden congelada: este mes no se cobra; sus citas se cobran con las del mes siguiente.");
         if (!entrada.TieneOrden)
         {

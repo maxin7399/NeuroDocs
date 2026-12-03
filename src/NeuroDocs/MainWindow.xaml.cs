@@ -198,20 +198,29 @@ public partial class MainWindow : Window
     /// </summary>
     private void Modo_Checked(object sender, RoutedEventArgs e)
     {
-        if (TarjetaPlan is null || TarjetaInforme is null || PacientesVista is null) return; // durante la construcción
+        if (TarjetaPlan is null || TarjetaInforme is null || PacientesVista is null || SeguimientoVista is null) return; // durante la construcción
 
         bool pacientes = PacientesModoRadio.IsChecked == true;
+        bool seguimiento = SeguimientoModoRadio.IsChecked == true;
         bool informe = InformeModoRadio.IsChecked == true;
+        bool documentos = !pacientes && !seguimiento;
 
         PacientesVista.Visibility = pacientes ? Visibility.Visible : Visibility.Collapsed;
-        VistaDocumentos.Visibility = pacientes ? Visibility.Collapsed : Visibility.Visible;
-        PasosPanel.Visibility = pacientes ? Visibility.Collapsed : Visibility.Visible;
-        LimpiarButton.Visibility = pacientes ? Visibility.Collapsed : Visibility.Visible;
+        SeguimientoVista.Visibility = seguimiento ? Visibility.Visible : Visibility.Collapsed;
+        VistaDocumentos.Visibility = documentos ? Visibility.Visible : Visibility.Collapsed;
+        PasosPanel.Visibility = documentos ? Visibility.Visible : Visibility.Collapsed;
+        LimpiarButton.Visibility = documentos ? Visibility.Visible : Visibility.Collapsed;
 
         if (pacientes)
         {
             PacientesVista.Recargar();
             Aparecer(PacientesVista);
+            return;
+        }
+        if (seguimiento)
+        {
+            SeguimientoVista.Recargar();
+            Aparecer(SeguimientoVista);
             return;
         }
 

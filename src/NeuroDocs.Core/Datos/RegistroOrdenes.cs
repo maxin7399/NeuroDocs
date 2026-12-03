@@ -123,6 +123,18 @@ public sealed class RegistroOrdenes(BaseDatos baseDatos)
             """, new { pacienteId }).ToList();
     }
 
+    /// <summary>Corrige las sesiones mensuales de una orden (las del Excel no las traen; algunas órdenes son de 8).</summary>
+    public void CambiarSesionesMes(long ordenId, int? sesiones, AutorCambio autor)
+    {
+        using var c = baseDatos.Abrir();
+        using var tx = c.BeginTransaction();
+        long? anterior = c.ExecuteScalar<long?>("SELECT sesiones_mes FROM ordenes WHERE id = @ordenId;", new { ordenId }, tx);
+        if (anterior == sesiones) return;
+        c.Execute("UPDATE ordenes SET sesiones_mes = @sesiones WHERE id = @ordenId;", new { sesiones, ordenId }, tx);
+        RegistroCambios.Registrar(c, tx, autor, "ordenes", ordenId, "sesiones_mes", anterior?.ToString(), sesiones?.ToString());
+        tx.Commit();
+    }
+
     /// <summary>"2026-12" → "Diciembre 2026".</summary>
     private static string MesLegible(string clave) =>
         DateOnly.TryParseExact(clave + "-01", "yyyy-MM-dd", out var fecha) ? FormatoFecha.MesAnio(fecha) : clave;

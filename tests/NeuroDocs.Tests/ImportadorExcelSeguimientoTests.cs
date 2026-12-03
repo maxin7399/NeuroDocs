@@ -156,7 +156,7 @@ public class ImportadorExcelSeguimientoTests : IDisposable
 
         Assert.Empty(r.PacientesNuevos);
         Assert.True(r.Completados >= 5); // teléfono, fecha de inicio, modalidad, copago, CIE-10, diagnóstico
-        var (_, difs) = Assert.Single(r.Diferencias);
+        var (_, _, difs) = Assert.Single(r.Diferencias);
         Assert.Equal(ColumnasPaciente.Edad, Assert.Single(difs).Columna);
         Assert.Equal("47 años", _pacientes.ObtenerPorDocumento(new DocumentoIdentidad("CC", "1234567890"))![ColumnasPaciente.Edad]);
         Assert.Equal("Laura Perez Rios", _pacientes.ObtenerPorDocumento(new DocumentoIdentidad("CC", "1234567890"))![ColumnasPaciente.Nombre]);

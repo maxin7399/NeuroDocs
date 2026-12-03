@@ -124,6 +124,15 @@ public class SeguimientoMesTests
     }
 
     [Fact]
+    public void Abandono_NoSeCobra_AunqueAsistiera()
+    {
+        var r = SeguimientoMes.Calcular(new([C(3), C(10), C(17), C(24)], Abandono: true), FinDeMes);
+
+        Assert.False(r.SeCobra);
+        Assert.StartsWith("Abandonó", r.Estado);
+    }
+
+    [Fact]
     public void SinOrden_NoSeCobra()
     {
         var r = SeguimientoMes.Calcular(new([C(3), C(10), C(17)], TieneOrden: false), FinDeMes);
@@ -140,7 +149,7 @@ public class SeguimientoMesTests
     /// Criterio de aceptación del paso 4 (solo totales; sin nombres en el repositorio). Cada paciente de la relación
     /// se calcula desde el calendario y debe dar las mismas sesiones. El paquete de 8 sesiones sale de la orden de
     /// cada paciente, que este test no tiene: se toma de la relación (7 u 8 sesiones = paquete de 8).
-    /// Tres pacientes con citas en noviembre no están en la relación (uno sin orden; dos por confirmar con el profesional).
+    /// Tres pacientes con citas en noviembre no están en la relación: dos abandonaron y una congeló el mes (respuesta del profesional).
     /// </summary>
     [FactConMuestra(Relacion)]
     public void Noviembre_448Sesiones_6228096()

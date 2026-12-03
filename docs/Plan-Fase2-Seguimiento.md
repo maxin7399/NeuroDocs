@@ -157,7 +157,13 @@ Hechos en Core, con pruebas, sin pantalla todavía:
 - **Paso 3**: `RegistroCitas.Importar` (vista previa, UID + ocurrencia, eliminadas y restauradas, primera importación sin evoluciones pendientes del pasado) e `ImportadorExcelSeguimiento` (ficha, orden del mes, copago pagado, solicitud). Excel real sobre el calendario: 53 filas, 262 datos completados, 50 órdenes, 6 pacientes con diferencias (teléfono, nombre, edad) para revisar.
 - **Paso 4**: `SeguimientoMes.Calcular`. Noviembre real: 448 sesiones = $6.228.096, igual que la relación (las diferencias de día son fechas mal copiadas al Excel).
 
-Falta: un servicio que arme la entrada del cálculo desde la base (citas + orden del mes + congelado), los pasos 5–9 y la pantalla.
+Después (mismo día), con las respuestas del profesional:
+
+- Migración `003_abandono.sql`: `meses_paciente.abandono` (el mes no se cobra aunque el calendario muestre citas).
+- `RegistroMeses` (congelar, abandono, pago del copago, solicitud, observación), `RegistroOrdenes.CambiarSesionesMes` y `ServicioSeguimiento` (arma el mes desde la base). Noviembre por la base, con las decisiones del profesional: 448 sesiones = $6.228.096.
+- **Pantalla** `Vistas/SeguimientoVista` (módulo «Seguimiento» del menú lateral): mes anterior/siguiente, resumen, importar calendario y Excel con vista previa y revisión de diferencias, tabla con S1–S5, detalle con congelar/abandono, sesiones de la orden, solicitud, copago, evoluciones por subir y WhatsApp, y «Copiar relación» (sesiones por día para pegar en Excel).
+
+Falta: alta y ciclos (paso 6), listados y exportación (paso 7), aviso de evoluciones al abrir (paso 5) y la versión 1.6.0.
 
 ## Pendiente de confirmar (no bloquea)
 

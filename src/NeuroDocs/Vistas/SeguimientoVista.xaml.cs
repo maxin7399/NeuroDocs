@@ -1,0 +1,457 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Win32;
+using NeuroDocs.Datos;
+using NeuroDocs.Services;
+
+namespace NeuroDocs.Vistas;
+
+/// <summary>
+/// Módulo Seguimiento: las citas del mes (del calendario importado), qué se cobra a cada paciente, copagos,
+/// solicitud de la orden, mes congelado o abandono y evoluciones por subir.
+/// </summary>
+public partial class SeguimientoVista : UserControl
+{
+    private static readonly CultureInfo Colombia = new("es-CO");
+
+    private Entorno? _entorno;
+    private DateOnly _mes = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private ResumenSeguimiento? _resumen;
+    private SeguimientoPaciente? _elegido;
+    private bool _cargando; // no guardar mientras se llenan los controles
+
+    public event Action<NivelAviso, string>? Avisar;
+
+    public SeguimientoVista() => InitializeComponent();
+
+    public Entorno? Entorno
+    {
+        get => _entorno;
+        set { _entorno = value; _elegido = null; Recargar(); }
+    }
+
+    // ───────────── Mes y resumen ─────────────
+
+    public void Recargar()
+    {
+        if (_entorno is null || !IsInitialized) return;
+        MesText.Text = FormatoFecha.MesAnio(_mes);
+        _resumen = _entorno.Seguimiento.Calcular(_mes, DateTime.Now);
+
+        ResumenPanel.Children.Clear();
+        var r = _resumen;
+        Etiqueta($"{r.Pacientes.Count} paciente(s)");
+        Etiqueta($"{r.Nuevos} nuevo(s)");
+        Etiqueta($"{r.SeCobran} se cobran · {r.Unidades} sesiones · {Pesos(r.Total)}", destacada: true);
+        if (r.SinOrden > 0) Etiqueta($"{r.SinOrden} sin orden", aviso: true);
+        if (r.CopagosPendientes > 0) Etiqueta($"{r.CopagosPendientes} copago(s) pendiente(s)", aviso: true);
+        int evoluciones = _entorno.Citas.EvolucionesPendientes(DateTime.Now).Count;
+        if (evoluciones > 0) Etiqueta($"{evoluciones} evolución(es) sin subir", aviso: true);
+
+        MostrarLista();
+    }
+
+    private void Etiqueta(string texto, bool destacada = false, bool aviso = false)
+    {
+        var borde = new Border { Style = (Style)FindResource("EtiquetaStyle"), Margin = new Thickness(0, 0, 6, 4), Padding = new Thickness(10, 2, 10, 2) };
+        if (destacada) { borde.Background = Pincel("AcentoSuaveBrush"); borde.BorderBrush = Pincel("AcentoBrush"); }
+        if (aviso) { borde.Background = Pincel("AvisoAdvertenciaFondoBrush"); borde.BorderBrush = Pincel("AvisoAdvertenciaFondoBrush"); }
+        borde.Child = new TextBlock
+        {
+            Text = texto,
+            FontWeight = destacada ? FontWeights.SemiBold : FontWeights.Normal,
+            Foreground = aviso ? Pincel("AvisoAdvertenciaIconoBrush") : Pincel("TextoPrincipalBrush"),
+        };
+        ResumenPanel.Children.Add(borde);
+    }
+
+    private void MesAnterior_Click(object sender, RoutedEventArgs e) { _mes = _mes.AddMonths(-1); _elegido = null; Recargar(); }
+    private void MesSiguiente_Click(object sender, RoutedEventArgs e) { _mes = _mes.AddMonths(1); _elegido = null; Recargar(); }
+
+    // ───────────── Lista ─────────────
+
+    public sealed record Casilla(string Texto, Brush Fondo, Brush Borde, Brush Letra, string Detalle);
+
+    private sealed record Fila(SeguimientoPaciente Paciente, string Nombre, string Detalle, IReadOnlyList<Casilla> Casillas,
+                               string Sesiones, string Estado, Brush EstadoColor, string Pendientes);
+
+    private void MostrarLista()
+    {
+        if (_resumen is null) return;
+        string buscar = TextoUtil.Normalizar(BuscarBox.Text.Trim());
+        BuscarPista.Visibility = BuscarBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        var filas = _resumen.Pacientes
+            .Where(p => buscar.Length == 0 || TextoUtil.Normalizar(p.Nombre).Contains(buscar) || p.Documento.Contains(buscar))
+            .Where(p => FiltroPendientes.IsChecked != true || PorAtender(p))
+            .Where(p => FiltroNoCobra.IsChecked != true || !p.Resultado.SeCobra)
+            .Select(CrearFila)
+            .ToList();
+        ListaPacientes.ItemsSource = filas;
+
+        ListaVaciaText.Visibility = filas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ListaVaciaText.Text = _resumen.Pacientes.Count == 0
+            ? $"No hay citas en {FormatoFecha.MesAnio(_mes).ToLower(Colombia)}. Usa «Importar calendario…» con la exportación de Google Calendar."
+            : "Ningún paciente coincide.";
+
+        var fila = filas.FirstOrDefault(f => f.Paciente.PacienteId == _elegido?.PacienteId);
+        ListaPacientes.SelectedItem = fila;
+        MostrarDetalle(fila?.Paciente);
+    }
+
+    private static bool PorAtender(SeguimientoPaciente p) =>
+        p.CopagoPendiente || p.EvolucionesPendientes > 0 || p.Resultado.Avisos.Count > 0
+        || (p.Orden is null && p.Estado is not { EstaCongelado: true } && p.Estado is not { Abandonado: true });
+
+    private Fila CrearFila(SeguimientoPaciente p)
+    {
+        var r = p.Resultado;
+        var pendientes = new List<string>();
+        if (p.CopagoPendiente) pendientes.Add("copago");
+        if (p.EvolucionesPendientes > 0) pendientes.Add($"{p.EvolucionesPendientes} evolución(es)");
+        if (r.Avisos.Count > 0) pendientes.Add(r.Avisos.Count == 1 ? "1 aviso" : $"{r.Avisos.Count} avisos");
+
+        string detalle = string.Join(" · ", new[]
+        {
+            p.Documento,
+            r.PrimerMes ? "Nuevo" : null,
+            p.Modalidad is { } m ? TextoUtil.MayusculaInicial(m) : null,
+            p.Exento ? null : $"Copago {p.TipoCopago} %",
+        }.Where(t => t is not null));
+
+        Brush color = r.SeCobra ? Pincel("TextoPrincipalBrush")
+            : p.Orden is null && p.Estado is not { EstaCongelado: true } && p.Estado is not { Abandonado: true } ? Pincel("AvisoErrorIconoBrush")
+            : Pincel("TextoSecundarioBrush");
+        return new Fila(p, p.Nombre, detalle, r.Casillas.Select(CrearCasilla).ToList(),
+                        r.SeCobra ? r.Unidades.ToString() : "—", r.Estado, color,
+                        pendientes.Count == 0 ? "" : "Pendiente: " + string.Join(", ", pendientes));
+    }
+
+    private Casilla CrearCasilla(CasillaSesion c)
+    {
+        string fecha = c.Fecha.ToString("ddd d 'de' MMM, h:mm tt", Colombia);
+        return c.Estado switch
+        {
+            EstadoSesion.NoAsistio => new("✗", Pincel("AvisoErrorFondoBrush"), Pincel("AvisoErrorIconoBrush"), Pincel("AvisoErrorIconoBrush"), $"{fecha}: no asistió"),
+            EstadoSesion.Agendada => new(c.EsPlan ? "P" : "", Pincel("FondoBotonBrush"), Pincel("AcentoBrush"), Pincel("AcentoBrush"),
+                                         $"{fecha}: agendada{(c.EsPlan ? " (sesión del plan, 30 min)" : "")}"),
+            _ => new(c.EsPlan ? "P" : "✓", Pincel("AcentoBrush"), Pincel("AcentoBrush"), Brushes.White,
+                     $"{fecha}: asistió{(c.EsPlan ? " (sesión del plan, 30 min)" : "")}"),
+        };
+    }
+
+    private void BuscarBox_TextChanged(object sender, TextChangedEventArgs e) => MostrarLista();
+    private void Filtro_Checked(object sender, RoutedEventArgs e) { if (IsInitialized) MostrarLista(); }
+
+    private void ListaPacientes_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ListaPacientes.SelectedItem is Fila f) MostrarDetalle(f.Paciente);
+    }
+
+    // ───────────── Detalle ─────────────
+
+    private sealed record Evolucion(long Id, string Texto);
+
+    private void MostrarDetalle(SeguimientoPaciente? p)
+    {
+        _elegido = p;
+        SinSeleccionPanel.Visibility = p is null ? Visibility.Visible : Visibility.Collapsed;
+        DetalleScroll.Visibility = p is null ? Visibility.Collapsed : Visibility.Visible;
+        if (p is null || _entorno is null) return;
+
+        _cargando = true;
+        var r = p.Resultado;
+        DetalleNombre.Text = p.Nombre;
+        DetalleDocumento.Text = p.Documento;
+        DetalleEtiquetas.Children.Clear();
+        foreach (var t in new[] { r.PrimerMes ? "Primer mes" : null, p.Modalidad is { } m ? TextoUtil.MayusculaInicial(m) : null,
+                                  p.Exento ? "Exento" : $"Copago {p.TipoCopago} %" })
+            if (t is not null)
+                DetalleEtiquetas.Children.Add(new Border { Style = (Style)FindResource("EtiquetaStyle"), Child = new TextBlock { Text = t, FontSize = 12 } });
+
+        EstadoText.Text = r.Estado;
+        ValorText.Text = r.SeCobra
+            ? $"{r.Unidades} sesión(es) × {Pesos(_resumen!.ValorSesion)} = {Pesos(r.Unidades * _resumen.ValorSesion)} · paquete de {r.PaqueteDelMes}"
+            : $"{r.Asistencias} asistencia(s), {r.Inasistencias} inasistencia(s)";
+        AvisosLista.ItemsSource = r.Avisos;
+        CitasLista.ItemsSource = r.Casillas.Select(CrearCasilla).ToList();
+
+        CongeladoCheck.IsChecked = p.Estado?.EstaCongelado == true;
+        AbandonoCheck.IsChecked = p.Estado?.Abandonado == true;
+
+        bool conOrden = p.Orden is not null;
+        SesionesBox.IsEnabled = GuardarSesionesButton.IsEnabled = conOrden;
+        SesionesBox.Text = p.Orden?.SesionesMes?.ToString() ?? (conOrden ? r.PaqueteDelMes + (r.PrimerMes ? 1 : 0) + "" : "");
+        OrdenText.Text = p.Orden is { } o
+            ? $"Orden {o.Numero ?? o.Tipo}{(o.Meses is { } meses ? $", {meses} mes(es) autorizado(s)" : "")}{(o.SesionesMes is null ? ". Sesiones por defecto." : ".")}"
+            : "No hay orden de cobro de este mes: cárgala desde el plan o el informe (Guardar en la base).";
+
+        SolicitudCombo.SelectedIndex = (int)p.Solicitud;
+
+        CopagoPanel.Visibility = p.Exento ? Visibility.Collapsed : Visibility.Visible;
+        bool pagado = p.Estado?.CopagoPagadoEn is not null;
+        CopagoText.Text = pagado
+            ? $"Copago de {Pesos(p.ValorCopago)} pagado el {FechaLegible(p.Estado!.CopagoPagadoEn!)}{(p.Estado.CopagoComprobante is { } cmp ? $" ({cmp})" : "")}."
+            : $"Copago de {Pesos(p.ValorCopago)} ({p.TipoCopago} %): pendiente.";
+        CopagoText.Foreground = pagado ? Pincel("TextoPrincipalBrush") : Pincel("AvisoErrorIconoBrush");
+        PagoPanel.Visibility = pagado ? Visibility.Collapsed : Visibility.Visible;
+        DeshacerPagoButton.Visibility = pagado ? Visibility.Visible : Visibility.Collapsed;
+        ComprobanteBox.Text = "";
+
+        var evoluciones = _entorno.Citas.EvolucionesPendientes(DateTime.Now).Where(c => c.PacienteId == p.PacienteId)
+            .Select(c => new Evolucion(c.Id, c.FechaInicio.ToString("dddd d 'de' MMMM, h:mm tt", Colombia))).ToList();
+        EvolucionesTitulo.Text = evoluciones.Count == 0 ? "Evoluciones: todas subidas" : $"Evoluciones sin subir ({evoluciones.Count})";
+        EvolucionesLista.ItemsSource = evoluciones;
+        TodasSubidasButton.Visibility = evoluciones.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+
+        WhatsAppPanel.Children.Clear();
+        var telefonos = (p.Telefonos ?? "").Split('/', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(DocumentoIdentidad.SoloDigitos).Where(t => t.Length == 10 && t.StartsWith('3')).ToList();
+        foreach (var t in telefonos)
+        {
+            var b = new Button { Content = $"{t[..3]} {t[3..6]} {t[6..]}", Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 6, 6), Tag = t };
+            b.Click += WhatsApp_Click;
+            WhatsAppPanel.Children.Add(b);
+        }
+        WhatsAppTitulo.Visibility = telefonos.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _cargando = false;
+    }
+
+    // ───────────── Acciones del mes ─────────────
+
+    /// <summary>Guarda, recalcula el mes y deja elegido al mismo paciente.</summary>
+    private void Cambiar(Action<Entorno, long> accion, string? aviso = null)
+    {
+        if (_cargando || _entorno is null || _elegido is null) return;
+        accion(_entorno, _elegido.PacienteId);
+        Recargar();
+        if (aviso is not null) Avisar?.Invoke(NivelAviso.Exito, aviso);
+    }
+
+    private void CongeladoCheck_Click(object sender, RoutedEventArgs e) =>
+        Cambiar((en, id) => en.Meses.Congelar(id, _mes, CongeladoCheck.IsChecked == true, AutorCambio.Usuario));
+
+    private void AbandonoCheck_Click(object sender, RoutedEventArgs e) =>
+        Cambiar((en, id) => en.Meses.MarcarAbandono(id, _mes, AbandonoCheck.IsChecked == true, AutorCambio.Usuario));
+
+    private void SolicitudCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SolicitudCombo.SelectedIndex < 0) return;
+        Cambiar((en, id) => en.Meses.CambiarSolicitud(id, _mes, (SolicitudOrden)SolicitudCombo.SelectedIndex, AutorCambio.Usuario));
+    }
+
+    private void GuardarSesiones_Click(object sender, RoutedEventArgs e)
+    {
+        if (_elegido?.Orden is not { } orden) return;
+        if (!int.TryParse(SesionesBox.Text.Trim(), out int sesiones) || sesiones is < 1 or > 31)
+        {
+            Avisar?.Invoke(NivelAviso.Advertencia, "Escribe las sesiones mensuales de la orden (por ejemplo 10 u 8).");
+            return;
+        }
+        Cambiar((en, _) => en.Ordenes.CambiarSesionesMes(orden.Id, sesiones, AutorCambio.Usuario), "Sesiones de la orden guardadas.");
+    }
+
+    private void RegistrarPago_Click(object sender, RoutedEventArgs e) =>
+        Cambiar((en, id) => en.Meses.RegistrarPagoCopago(id, _mes, DateOnly.FromDateTime(DateTime.Today), ComprobanteBox.Text, AutorCambio.Usuario),
+                "Pago del copago registrado.");
+
+    private void DeshacerPago_Click(object sender, RoutedEventArgs e) =>
+        Cambiar((en, id) => en.Meses.RegistrarPagoCopago(id, _mes, null, null, AutorCambio.Usuario));
+
+    private void EvolucionSubida_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: long citaId })
+            Cambiar((en, _) => en.Citas.MarcarEvolucion(citaId, EstadoEvolucion.Subida, AutorCambio.Usuario, DateTime.Now));
+    }
+
+    private void TodasSubidas_Click(object sender, RoutedEventArgs e)
+    {
+        if (EvolucionesLista.ItemsSource is not IEnumerable<Evolucion> lista) return;
+        var ids = lista.Select(x => x.Id).ToList();
+        Cambiar((en, _) => { foreach (var id in ids) en.Citas.MarcarEvolucion(id, EstadoEvolucion.Subida, AutorCambio.Usuario, DateTime.Now); },
+                $"{ids.Count} evoluciones marcadas como subidas.");
+    }
+
+    private void WhatsApp_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string telefono }) return;
+        try { Process.Start(new ProcessStartInfo($"https://wa.me/57{telefono}") { UseShellExecute = true }); }
+        catch (Exception ex) { Avisar?.Invoke(NivelAviso.Error, $"No se pudo abrir WhatsApp: {ex.Message}"); }
+    }
+
+    /// <summary>Relación del mes para pegar en Excel: paciente, documento, sesiones por día y total.</summary>
+    private void CopiarRelacion_Click(object sender, RoutedEventArgs e)
+    {
+        if (_resumen is null) return;
+        int dias = DateTime.DaysInMonth(_mes.Year, _mes.Month);
+        var sb = new StringBuilder("No\tNombre\tDocumento\t" + string.Join("\t", Enumerable.Range(1, dias)) + "\tTotal\n");
+        int n = 0;
+        foreach (var p in _resumen.Pacientes.Where(p => p.Resultado.SeCobra))
+        {
+            var porDia = p.Resultado.UnidadesPorDia;
+            sb.Append($"{++n}\t{p.Nombre.ToUpper(Colombia)}\t{p.Documento}\t")
+              .Append(string.Join("\t", Enumerable.Range(1, dias).Select(d => porDia.TryGetValue(d, out int u) ? u.ToString() : "")))
+              .Append($"\t{p.Resultado.Unidades}\n");
+        }
+        sb.Append($"\t\t\t{new string('\t', dias - 1)}\t{_resumen.Unidades}\n");
+        Clipboard.SetText(sb.ToString());
+        Avisar?.Invoke(NivelAviso.Exito, $"Relación de {FormatoFecha.MesAnio(_mes).ToLower(Colombia)} copiada: {n} pacientes, {_resumen.Unidades} sesiones, {Pesos(_resumen.Total)}.");
+    }
+
+    // ───────────── Importar ─────────────
+
+    private async void ImportarCalendario_Click(object sender, RoutedEventArgs e)
+    {
+        if (_entorno is not { } entorno) return;
+        var dialogo = new OpenFileDialog
+        {
+            Title = "Elegir la exportación de Google Calendar",
+            Filter = "Calendario (*.zip;*.ics)|*.zip;*.ics",
+        };
+        if (dialogo.ShowDialog(Window.GetWindow(this)) != true) return;
+        string ruta = dialogo.FileName;
+
+        ResultadoCalendario calendario;
+        ResumenImportacion previa;
+        try
+        {
+            Mouse_Espera(true);
+            string? nombre = entorno.Parametros.Obtener(Parametros.CalendarioTrabajo);
+            calendario = await Task.Run(() => LectorCalendario.Leer(ruta, nombre));
+            previa = await Task.Run(() => entorno.Citas.Importar(calendario, ruta, AutorCambio.Usuario, DateTime.Now, simular: true));
+        }
+        catch (Exception ex)
+        {
+            Avisar?.Invoke(NivelAviso.Error, $"No se pudo leer el calendario: {ex.Message}");
+            return;
+        }
+        finally { Mouse_Espera(false); }
+
+        if (calendario.Citas.Count == 0)
+        {
+            Avisar?.Invoke(NivelAviso.Advertencia, "El archivo no tiene citas con número de documento en el título.");
+            return;
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Calendario «{calendario.Calendario}», del {calendario.Desde:d 'de' MMMM yyyy} al {calendario.Hasta:d 'de' MMMM yyyy}.");
+        sb.AppendLine();
+        sb.AppendLine(previa.Texto());
+        if (previa.PrimeraImportacion)
+            sb.AppendLine("\nEs la primera importación: las citas que ya pasaron no quedan como evoluciones pendientes.");
+        Lista(sb, "Títulos con una marca que no se pudo leer (revisa si faltó)", previa.Avisos);
+        Lista(sb, "Eventos que parecen de un paciente pero no tienen documento (no se importan)",
+              previa.NoReconocidos.Select(x => $"{x.Inicio:d MMM}: {x.Titulo}").ToList());
+        sb.AppendLine("\n¿Importar?");
+        if (Dialogo.Mostrar(sb.ToString(), "Importar calendario", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+        try
+        {
+            Mouse_Espera(true);
+            var hecho = await Task.Run(() => entorno.Citas.Importar(calendario, ruta, AutorCambio.Usuario, DateTime.Now));
+            Mouse_Espera(false);
+            Recargar();
+            Avisar?.Invoke(hecho.Avisos.Count > 0 ? NivelAviso.Advertencia : NivelAviso.Exito, "Calendario importado: " + hecho.Texto());
+            RevisarDiferencias(hecho.Diferencias);
+        }
+        catch (Exception ex)
+        {
+            Avisar?.Invoke(NivelAviso.Error, $"No se pudo importar el calendario: {ex.Message}");
+        }
+        finally { Mouse_Espera(false); }
+    }
+
+    private async void ImportarExcel_Click(object sender, RoutedEventArgs e)
+    {
+        if (_entorno is not { } entorno) return;
+        var dialogo = new OpenFileDialog
+        {
+            Title = $"Elegir el Excel de seguimiento (se lee la hoja de {FormatoFecha.MesAnio(_mes).ToLower(Colombia)})",
+            Filter = "Excel (*.xlsx)|*.xlsx",
+        };
+        if (dialogo.ShowDialog(Window.GetWindow(this)) != true) return;
+        string ruta = dialogo.FileName;
+        var mes = _mes;
+
+        IReadOnlyList<FilaExcelSeguimiento> filas;
+        ResumenExcel previa;
+        var avisos = new List<string>();
+        try
+        {
+            Mouse_Espera(true);
+            filas = await Task.Run(() => ImportadorExcelSeguimiento.Leer(ruta, mes, avisos));
+            previa = await Task.Run(() => new ImportadorExcelSeguimiento(entorno.BaseDatos).Importar(filas, mes, AutorCambio.Usuario, avisos, simular: true));
+        }
+        catch (Exception ex)
+        {
+            Avisar?.Invoke(NivelAviso.Error, $"No se pudo leer el Excel (¿está abierto en Excel?): {ex.Message}");
+            return;
+        }
+        finally { Mouse_Espera(false); }
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Mes: {FormatoFecha.MesAnio(mes)}. Lo que ya está en la base no se cambia sin preguntarte.");
+        sb.AppendLine();
+        sb.AppendLine(previa.Texto());
+        Lista(sb, "Avisos", previa.Avisos);
+        sb.AppendLine("\n¿Importar?");
+        if (Dialogo.Mostrar(sb.ToString(), "Importar Excel de seguimiento", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+        try
+        {
+            var hecho = new ImportadorExcelSeguimiento(entorno.BaseDatos).Importar(filas, mes, AutorCambio.Usuario, avisos);
+            Recargar();
+            Avisar?.Invoke(NivelAviso.Exito, "Excel importado: " + hecho.Texto());
+            RevisarDiferencias(hecho.Diferencias);
+        }
+        catch (Exception ex)
+        {
+            Avisar?.Invoke(NivelAviso.Error, $"No se pudo importar el Excel: {ex.Message}");
+        }
+    }
+
+    private static void Lista(StringBuilder sb, string titulo, IReadOnlyList<string> elementos)
+    {
+        if (elementos.Count == 0) return;
+        sb.AppendLine($"\n{titulo}:");
+        foreach (var x in elementos.Take(8)) sb.AppendLine("• " + x);
+        if (elementos.Count > 8) sb.AppendLine($"• … y {elementos.Count - 8} más.");
+    }
+
+    /// <summary>Datos distintos de los guardados (nombre, teléfono, edad…): se revisan uno por uno, como en la fase 1.</summary>
+    private void RevisarDiferencias(IReadOnlyList<(long PacienteId, string Paciente, IReadOnlyList<Diferencia> Diferencias)> diferencias)
+    {
+        if (_entorno is null || diferencias.Count == 0) return;
+        if (Dialogo.Mostrar($"{diferencias.Count} paciente(s) tienen datos distintos de los guardados. ¿Revisarlos ahora?",
+                            "Datos distintos", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+        int aplicadas = 0;
+        foreach (var (id, nombre, difs) in diferencias)
+        {
+            var ventana = new DiferenciasWindow(nombre, difs) { Owner = Window.GetWindow(this) };
+            if (ventana.ShowDialog() == true && ventana.Elegidas.Count > 0)
+                aplicadas += _entorno.Pacientes.AplicarDiferencias(id, ventana.Elegidas, AutorCambio.Usuario);
+        }
+        if (aplicadas > 0)
+        {
+            Recargar();
+            Avisar?.Invoke(NivelAviso.Exito, aplicadas == 1 ? "Se actualizó 1 dato." : $"Se actualizaron {aplicadas} datos.");
+        }
+    }
+
+    // ───────────── Apoyo ─────────────
+
+    private static string FechaLegible(string iso) =>
+        DateOnly.TryParseExact(iso, "yyyy-MM-dd", out var f) ? f.ToString("d 'de' MMMM 'de' yyyy", Colombia) : iso;
+
+    private static string Pesos(decimal valor) => "$" + valor.ToString("N0", Colombia);
+
+    private Brush Pincel(string clave) => (Brush)FindResource(clave);
+
+    private static void Mouse_Espera(bool espera) =>
+        System.Windows.Input.Mouse.OverrideCursor = espera ? System.Windows.Input.Cursors.Wait : null;
+}

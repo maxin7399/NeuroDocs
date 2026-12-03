@@ -23,7 +23,7 @@ public sealed record ResumenImportacion(
     bool PrimeraImportacion,
     int Nuevas, int Actualizadas, int Eliminadas, int Restauradas, int SinCambios,
     IReadOnlyList<string> PacientesNuevos,
-    IReadOnlyList<(string Paciente, IReadOnlyList<Diferencia> Diferencias)> Diferencias,
+    IReadOnlyList<(long PacienteId, string Paciente, IReadOnlyList<Diferencia> Diferencias)> Diferencias,
     IReadOnlyList<EventoNoReconocido> NoReconocidos,
     IReadOnlyList<string> Avisos,
     DateTime? Desde, DateTime? Hasta)
@@ -126,7 +126,7 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
         //    completa lo vacío (el título es una copia vieja del correo: su edad o teléfono no pisan la ficha).
         var ids = new Dictionary<DocumentoIdentidad, long>();
         var nuevos = new List<string>();
-        var diferencias = new List<(string, IReadOnlyList<Diferencia>)>();
+        var diferencias = new List<(long, string, IReadOnlyList<Diferencia>)>();
         foreach (var grupo in calendario.Citas.GroupBy(x => x.Paciente.Documento))
         {
             var linea = grupo.OrderByDescending(x => x.Inicio).First().Paciente; // el título más reciente
@@ -139,7 +139,7 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
             if (!r.Exito || r.Paciente is null) continue;
             ids[linea.Documento] = r.Paciente.Id;
             if (r.Nuevo) nuevos.Add($"{r.Paciente.Nombre} ({linea.Documento})");
-            if (r.Diferencias.Count > 0) diferencias.Add(($"{r.Paciente.Nombre} ({linea.Documento})", r.Diferencias));
+            if (r.Diferencias.Count > 0) diferencias.Add((r.Paciente.Id, $"{r.Paciente.Nombre} ({linea.Documento})", r.Diferencias));
         }
 
         // 2. Citas: alta o actualización por UID + ocurrencia.

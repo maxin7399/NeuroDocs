@@ -20,7 +20,7 @@ public sealed record FilaExcelSeguimiento(
 public sealed record ResumenExcel(
     int Filas, int Actualizados,
     IReadOnlyList<string> PacientesNuevos,
-    IReadOnlyList<(string Paciente, IReadOnlyList<Diferencia> Diferencias)> Diferencias,
+    IReadOnlyList<(long PacienteId, string Paciente, IReadOnlyList<Diferencia> Diferencias)> Diferencias,
     int Completados, int OrdenesNuevas, IReadOnlyList<string> Avisos)
 {
     public string Texto()
@@ -187,7 +187,7 @@ public sealed class ImportadorExcelSeguimiento(BaseDatos baseDatos)
         var pacientes = new RegistroPacientes(baseDatos);
         var avisos = new List<string>(avisosLectura ?? []);
         var nuevos = new List<string>();
-        var diferencias = new List<(string, IReadOnlyList<Diferencia>)>();
+        var diferencias = new List<(long, string, IReadOnlyList<Diferencia>)>();
         int completados = 0, actualizados = 0, ordenesNuevas = 0;
         string claveMes = MesDeOrden.Clave(mes);
 
@@ -206,7 +206,7 @@ public sealed class ImportadorExcelSeguimiento(BaseDatos baseDatos)
             if (r.Nuevo) nuevos.Add(quien);
             completados += r.Completados.Count;
             if (r.Completados.Count > 0) actualizados++;
-            if (r.Diferencias.Count > 0) diferencias.Add((quien, r.Diferencias));
+            if (r.Diferencias.Count > 0) diferencias.Add((r.Paciente.Id, quien, r.Diferencias));
 
             long? ordenId = fila.OrdenPendiente ? null : RegistrarOrden(c, tx, r.Paciente.Id, fila, claveMes, autor, avisos, ref ordenesNuevas);
             RegistrarMes(c, tx, r.Paciente.Id, claveMes, ordenId, fila, autor);
