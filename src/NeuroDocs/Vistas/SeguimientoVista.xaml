@@ -154,8 +154,9 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Border Width="22" Height="22" CornerRadius="11" Margin="0,0,4,0" BorderThickness="1.5"
-                                                            Background="{Binding Fondo}" BorderBrush="{Binding Borde}" ToolTip="{Binding Detalle}">
+                                                    <Border Width="22" Height="22" CornerRadius="11" Margin="0,0,4,0" BorderThickness="1.5" Cursor="Hand"
+                                                            Background="{Binding Fondo}" BorderBrush="{Binding Borde}" ToolTip="{Binding Detalle}"
+                                                            MouseLeftButtonUp="Cita_Click">
                                                         <TextBlock Text="{Binding Texto}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding Letra}"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                     </Border>
@@ -215,11 +216,14 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
-                            <TextBlock Text="Citas" FontWeight="SemiBold" Margin="0,12,0,4"/>
+                            <TextBlock Text="Citas" FontWeight="SemiBold" Margin="0,12,0,0"/>
+                            <TextBlock Text="Toca una cita para marcar si asistió, faltó o se canceló." FontSize="12"
+                                       Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                             <ItemsControl x:Name="CitasLista">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <DockPanel Margin="0,2">
+                                        <DockPanel Margin="0,2" Background="Transparent" Cursor="Hand" MouseLeftButtonUp="Cita_Click"
+                                                   ToolTip="Marcar asistencia">
                                             <Border DockPanel.Dock="Left" Width="20" Height="20" CornerRadius="10" Margin="0,0,8,0" BorderThickness="1.5"
                                                     Background="{Binding Fondo}" BorderBrush="{Binding Borde}">
                                                 <TextBlock Text="{Binding Texto}" FontSize="9.5" FontWeight="SemiBold" Foreground="{Binding Letra}"

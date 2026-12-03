@@ -3,7 +3,8 @@ using NeuroDocs.Datos;
 namespace NeuroDocs.Services;
 
 /// <summary>Una cita para el cálculo del mes.</summary>
-public sealed record CitaSeguimiento(DateTime Inicio, int Minutos, EstadoCita Estado)
+/// <param name="Manual">La asistencia la marcó el profesional: «asistió» vale aunque la hora aún no haya pasado.</param>
+public sealed record CitaSeguimiento(DateTime Inicio, int Minutos, EstadoCita Estado, long Id = 0, bool Manual = false)
 {
     /// <summary>La sesión del plan del primer mes: la cita de 30 minutos.</summary>
     public bool EsPlan => Minutos <= 30;
@@ -11,10 +12,10 @@ public sealed record CitaSeguimiento(DateTime Inicio, int Minutos, EstadoCita Es
     public int Sesiones => Math.Max(1, (int)Math.Round(Minutos / 30.0));
 }
 
-public enum EstadoSesion { Asistio, NoAsistio, Agendada }
+public enum EstadoSesion { Asistio, NoAsistio, Agendada, Cancelada }
 
-/// <summary>Una casilla S1–S5: la fecha de la cita y qué pasó.</summary>
-public sealed record CasillaSesion(DateTime Fecha, EstadoSesion Estado, bool EsPlan);
+/// <summary>Una casilla S1–S5: la fecha de la cita y qué pasó (las canceladas se muestran, pero no cuentan).</summary>
+public sealed record CasillaSesion(DateTime Fecha, EstadoSesion Estado, bool EsPlan, long CitaId = 0, bool Manual = false);
 
 /// <param name="Citas">Las citas del mes (las canceladas se ignoran).</param>
 /// <param name="Paquete">Sesiones mensuales de la orden (10 por defecto, a veces 8).</param>
@@ -62,10 +63,14 @@ public static class SeguimientoMes
         var citas = entrada.Citas.Where(c => c.Estado != EstadoCita.Cancelada).OrderBy(c => c.Inicio).ToList();
         var arrastradas = (entrada.Arrastradas ?? []).Where(c => c.Estado != EstadoCita.Cancelada).OrderBy(c => c.Inicio).ToList();
 
-        EstadoSesion Estado(CitaSeguimiento c) =>
-            c.Estado == EstadoCita.NoAsistio ? EstadoSesion.NoAsistio : c.Inicio < ahora ? EstadoSesion.Asistio : EstadoSesion.Agendada;
+        EstadoSesion Estado(CitaSeguimiento c) => c.Estado switch
+        {
+            EstadoCita.NoAsistio => EstadoSesion.NoAsistio,
+            EstadoCita.Cancelada => EstadoSesion.Cancelada,
+            _ => c.Manual || c.Inicio < ahora ? EstadoSesion.Asistio : EstadoSesion.Agendada,
+        };
 
-        var casillas = citas.Select(c => new CasillaSesion(c.Inicio, Estado(c), c.EsPlan)).ToList();
+        var casillas = entrada.Citas.OrderBy(c => c.Inicio).Select(c => new CasillaSesion(c.Inicio, Estado(c), c.EsPlan, c.Id, c.Manual)).ToList();
         var todas = arrastradas.Concat(citas).ToList();
         int asistencias = todas.Count(c => Estado(c) == EstadoSesion.Asistio);
         int inasistencias = todas.Count(c => Estado(c) == EstadoSesion.NoAsistio);

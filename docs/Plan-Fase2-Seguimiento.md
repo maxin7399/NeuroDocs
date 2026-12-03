@@ -162,6 +162,7 @@ Después (mismo día), con las respuestas del profesional:
 - Migración `003_abandono.sql`: `meses_paciente.abandono` (el mes no se cobra aunque el calendario muestre citas).
 - `RegistroMeses` (congelar, abandono, pago del copago, solicitud, observación), `RegistroOrdenes.CambiarSesionesMes` y `ServicioSeguimiento` (arma el mes desde la base). Noviembre por la base, con las decisiones del profesional: 448 sesiones = $6.228.096.
 - **Pantalla** `Vistas/SeguimientoVista` (módulo «Seguimiento» del menú lateral): mes anterior/siguiente, resumen, importar calendario y Excel con vista previa y revisión de diferencias, tabla con S1–S5, detalle con congelar/abandono, sesiones de la orden, solicitud, copago, evoluciones por subir y WhatsApp, y «Copiar relación» (sesiones por día para pegar en Excel).
+- **Asistencia marcada en la app**: tocar una cita (círculo de la lista o fila del panel) abre un menú: asistió, no asistió, cancelada o «como diga el calendario». `RegistroCitas.MarcarAsistencia` guarda el estado y agrega `estado` a `citas.campos_editados`, así que reimportar no lo pisa; si el calendario cambia su marca y contradice lo marcado, la importación lo avisa y lo deja. «Asistió» marcado cuenta aunque la hora no haya pasado; las canceladas se ven («–») pero no cuentan.
 
 Falta: alta y ciclos (paso 6), listados y exportación (paso 7), aviso de evoluciones al abrir (paso 5) y la versión 1.6.0.
 

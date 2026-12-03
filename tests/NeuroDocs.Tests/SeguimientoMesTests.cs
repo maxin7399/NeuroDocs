@@ -13,6 +13,29 @@ public class SeguimientoMesTests
         new(new DateTime(2026, mes, dia, 9, 0, 0), minutos, estado);
 
     [Fact]
+    public void AsistioMarcadoAMano_CuentaAunqueLaHoraNoHayaPasado()
+    {
+        var mitad = new DateTime(2026, 11, 15);
+        var hoy = new CitaSeguimiento(new DateTime(2026, 11, 15, 16, 0, 0), 60, EstadoCita.Normal, Id: 7, Manual: true);
+        var r = SeguimientoMes.Calcular(new([C(3), hoy, C(22)]), mitad);
+
+        Assert.Equal([EstadoSesion.Asistio, EstadoSesion.Asistio, EstadoSesion.Agendada], r.Casillas.Select(c => c.Estado));
+        Assert.Equal(7, r.Casillas[1].CitaId);
+        Assert.True(r.Casillas[1].Manual);
+    }
+
+    [Fact]
+    public void Cancelada_SeMuestraPeroNoCuenta()
+    {
+        var r = SeguimientoMes.Calcular(new([C(3), C(10, EstadoCita.Cancelada), C(17)]), FinDeMes);
+
+        Assert.Equal(3, r.Casillas.Count);
+        Assert.Equal(EstadoSesion.Cancelada, r.Casillas[1].Estado);
+        Assert.Equal(2, r.Asistencias);
+        Assert.Equal(new Dictionary<int, int> { [3] = 2, [17] = 2 }, r.UnidadesPorDia);
+    }
+
+    [Fact]
     public void CincoCitas_SeCobraElPaquete()
     {
         var r = SeguimientoMes.Calcular(new([C(3), C(10), C(17), C(24), C(28)]), FinDeMes);
@@ -89,7 +112,7 @@ public class SeguimientoMesTests
     {
         var r = SeguimientoMes.Calcular(new([C(3), C(10, EstadoCita.Cancelada), C(17)]), FinDeMes);
 
-        Assert.Equal(2, r.Casillas.Count);
+        Assert.Equal(2, r.Casillas.Count(c => c.Estado != EstadoSesion.Cancelada)); // se muestra, pero no cuenta
         Assert.Equal(4, r.Unidades);
     }
 

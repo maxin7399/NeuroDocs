@@ -142,6 +142,49 @@ public class RegistroCitasTests : IDisposable
     }
 
     [Fact]
+    public void AsistenciaMarcadaEnLaApp_NoSePisaAlReimportar()
+    {
+        var cal = Calendario(Evento("a", 3, Laura), Evento("b", 10, Laura));
+        Importar(cal);
+        var b = _citas.Entre(new(2026, 11, 10), new(2026, 11, 11)).Single();
+
+        _citas.MarcarAsistencia(b.Id, EstadoCita.NoAsistio, AutorCambio.Usuario);
+        var r = Importar(cal);
+
+        var despues = _citas.Entre(new(2026, 11, 10), new(2026, 11, 11)).Single();
+        Assert.Equal(EstadoCita.NoAsistio, despues.EstadoCita);
+        Assert.True(despues.MarcadaAMano);
+        Assert.Empty(r.Avisos); // el calendario no cambió: no hay nada que avisar
+        Assert.DoesNotContain(_citas.EvolucionesPendientes(new DateTime(2026, 11, 30)), c => c.Id == b.Id);
+    }
+
+    [Fact]
+    public void CalendarioContradiceLoMarcado_SeAvisaYSeRespeta()
+    {
+        Importar(Calendario(Evento("a", 3, Laura)));
+        var a = _citas.Entre(new(2026, 11, 1), new(2026, 12, 1)).Single();
+        _citas.MarcarAsistencia(a.Id, EstadoCita.Normal, AutorCambio.Usuario);
+
+        var r = Importar(Calendario(Evento("a", 3, "NO ASISTIO " + Laura)));
+
+        Assert.Equal(EstadoCita.Normal, _citas.Entre(new(2026, 11, 1), new(2026, 12, 1)).Single().EstadoCita);
+        Assert.Contains(r.Avisos, x => x.Contains("marcada en la app como «asistió»") && x.Contains("«no asistió»"));
+    }
+
+    [Fact]
+    public void VolverAlCalendario_TomaLaMarcaDelTitulo()
+    {
+        Importar(Calendario(Evento("a", 3, "NO ASISTIO " + Laura)));
+        var a = _citas.Entre(new(2026, 11, 1), new(2026, 12, 1)).Single();
+        _citas.MarcarAsistencia(a.Id, EstadoCita.Cancelada, AutorCambio.Usuario);
+        _citas.MarcarAsistencia(a.Id, null, AutorCambio.Usuario);
+
+        var despues = _citas.Entre(new(2026, 11, 1), new(2026, 12, 1)).Single();
+        Assert.Equal(EstadoCita.NoAsistio, despues.EstadoCita);
+        Assert.False(despues.MarcadaAMano);
+    }
+
+    [Fact]
     public void MarcarEvolucion_SaleDePendientes()
     {
         Importar(Calendario(Evento("b", 20, Laura)));

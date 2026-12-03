@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 using NeuroDocs.Datos;
@@ -74,7 +76,7 @@ public partial class SeguimientoVista : UserControl
 
     // ───────────── Lista ─────────────
 
-    public sealed record Casilla(string Texto, Brush Fondo, Brush Borde, Brush Letra, string Detalle);
+    public sealed record Casilla(string Texto, Brush Fondo, Brush Borde, Brush Letra, string Detalle, long CitaId, EstadoSesion Estado, bool Manual);
 
     private sealed record Fila(SeguimientoPaciente Paciente, string Nombre, string Detalle, IReadOnlyList<Casilla> Casillas,
                                string Sesiones, string Estado, Brush EstadoColor, string Pendientes);
@@ -134,14 +136,42 @@ public partial class SeguimientoVista : UserControl
     private Casilla CrearCasilla(CasillaSesion c)
     {
         string fecha = c.Fecha.ToString("ddd d 'de' MMM, h:mm tt", Colombia);
+        string plan = c.EsPlan ? " (sesión del plan, 30 min)" : "";
+        string mano = c.Manual ? " · marcada en la app" : "";
+        Casilla Nueva(string texto, Brush fondo, Brush borde, Brush letra, string estado) =>
+            new(texto, fondo, borde, letra, $"{fecha}: {estado}{plan}{mano}", c.CitaId, c.Estado, c.Manual);
         return c.Estado switch
         {
-            EstadoSesion.NoAsistio => new("✗", Pincel("AvisoErrorFondoBrush"), Pincel("AvisoErrorIconoBrush"), Pincel("AvisoErrorIconoBrush"), $"{fecha}: no asistió"),
-            EstadoSesion.Agendada => new(c.EsPlan ? "P" : "", Pincel("FondoBotonBrush"), Pincel("AcentoBrush"), Pincel("AcentoBrush"),
-                                         $"{fecha}: agendada{(c.EsPlan ? " (sesión del plan, 30 min)" : "")}"),
-            _ => new(c.EsPlan ? "P" : "✓", Pincel("AcentoBrush"), Pincel("AcentoBrush"), Brushes.White,
-                     $"{fecha}: asistió{(c.EsPlan ? " (sesión del plan, 30 min)" : "")}"),
+            EstadoSesion.NoAsistio => Nueva("✗", Pincel("AvisoErrorFondoBrush"), Pincel("AvisoErrorIconoBrush"), Pincel("AvisoErrorIconoBrush"), "no asistió"),
+            EstadoSesion.Cancelada => Nueva("–", Brushes.Transparent, Pincel("TextoSecundarioBrush"), Pincel("TextoSecundarioBrush"), "cancelada (no cuenta)"),
+            EstadoSesion.Agendada => Nueva(c.EsPlan ? "P" : "", Pincel("FondoBotonBrush"), Pincel("AcentoBrush"), Pincel("AcentoBrush"), "agendada"),
+            _ => Nueva(c.EsPlan ? "P" : "✓", Pincel("AcentoBrush"), Pincel("AcentoBrush"), Brushes.White, "asistió"),
         };
+    }
+
+    /// <summary>Al tocar una cita (círculo de la lista o fila del panel): menú para marcar la asistencia a mano.</summary>
+    private void Cita_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: Casilla casilla } el || casilla.CitaId == 0 || _entorno is null) return;
+        e.Handled = true;
+        if (ListaPacientes.ItemsSource is IEnumerable<Fila> filas && filas.FirstOrDefault(f => f.Casillas.Contains(casilla)) is { } fila
+            && !ReferenceEquals(ListaPacientes.SelectedItem, fila))
+            ListaPacientes.SelectedItem = fila;
+
+        var menu = new ContextMenu { PlacementTarget = el, Placement = PlacementMode.Bottom };
+        void Opcion(string texto, EstadoCita? estado, bool actual, bool habilitada = true)
+        {
+            var item = new MenuItem { Header = texto, IsCheckable = false, IsChecked = actual, IsEnabled = habilitada };
+            item.Click += (_, _) => Cambiar((en, _) => en.Citas.MarcarAsistencia(casilla.CitaId, estado, AutorCambio.Usuario),
+                estado is null ? "La cita vuelve a lo que dice el calendario." : $"Cita marcada: {texto.ToLower(Colombia)}.");
+            menu.Items.Add(item);
+        }
+        Opcion("Asistió", EstadoCita.Normal, casilla.Manual && casilla.Estado == EstadoSesion.Asistio);
+        Opcion("No asistió", EstadoCita.NoAsistio, casilla.Manual && casilla.Estado == EstadoSesion.NoAsistio);
+        Opcion("Cancelada (no cuenta)", EstadoCita.Cancelada, casilla.Manual && casilla.Estado == EstadoSesion.Cancelada);
+        menu.Items.Add(new Separator());
+        Opcion("Como diga el calendario", null, !casilla.Manual, habilitada: casilla.Manual);
+        menu.IsOpen = true;
     }
 
     private void BuscarBox_TextChanged(object sender, TextChangedEventArgs e) => MostrarLista();
@@ -343,7 +373,8 @@ public partial class SeguimientoVista : UserControl
         sb.AppendLine(previa.Texto());
         if (previa.PrimeraImportacion)
             sb.AppendLine("\nEs la primera importación: las citas que ya pasaron no quedan como evoluciones pendientes.");
-        Lista(sb, "Títulos con una marca que no se pudo leer (revisa si faltó)", previa.Avisos);
+        Lista(sb, "Títulos con una marca que no se pudo leer (revisa si faltó)", calendario.Avisos);
+        Lista(sb, "Citas marcadas en la app que el calendario ahora contradice", previa.Avisos.Except(calendario.Avisos).ToList());
         Lista(sb, "Eventos que parecen de un paciente pero no tienen documento (no se importan)",
               previa.NoReconocidos.Select(x => $"{x.Inicio:d MMM}: {x.Titulo}").ToList());
         sb.AppendLine("\n¿Importar?");

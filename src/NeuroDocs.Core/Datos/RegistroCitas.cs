@@ -15,7 +15,9 @@ public sealed record Cita(
     string? EvolucionSubidaEn, string? Uid, string Ocurrencia, string? Titulo, long Eliminada, string CamposEditados)
 {
     public DateTime FechaInicio => DateTime.ParseExact(Inicio, RegistroCitas.FormatoHora, CultureInfo.InvariantCulture);
-    public EstadoCita EstadoCita => Estado switch { "NO_ASISTIO" => EstadoCita.NoAsistio, "CANCELADA" => EstadoCita.Cancelada, _ => EstadoCita.Normal };
+    public EstadoCita EstadoCita => RegistroCitas.Estado(Estado);
+    /// <summary>La asistencia la marcó el profesional en la app: una importación no la pisa.</summary>
+    public bool MarcadaAMano => RegistroCitas.EsManual(CamposEditados);
 }
 
 /// <summary>Lo que hizo (o haría, en la vista previa) una importación del calendario.</summary>
@@ -58,6 +60,22 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
 
     public static string Codigo(EstadoCita e) => e switch { EstadoCita.NoAsistio => "NO_ASISTIO", EstadoCita.Cancelada => "CANCELADA", _ => "NORMAL" };
     public static string Codigo(EstadoEvolucion e) => e switch { EstadoEvolucion.Subida => "SUBIDA", EstadoEvolucion.NoAplica => "NO_APLICA", _ => "PENDIENTE" };
+
+    public static EstadoCita Estado(string codigo) => codigo switch
+    {
+        "NO_ASISTIO" => EstadoCita.NoAsistio,
+        "CANCELADA" => EstadoCita.Cancelada,
+        _ => EstadoCita.Normal,
+    };
+
+    /// <summary>Si <c>campos_editados</c> incluye el estado (asistencia marcada en la app).</summary>
+    public static bool EsManual(string? camposEditados) =>
+        camposEditados is not null && (JsonSerializer.Deserialize<List<string>>(camposEditados) ?? []).Contains("estado");
+
+    private static string Texto(EstadoCita e) => e switch
+    {
+        EstadoCita.NoAsistio => "no asistió", EstadoCita.Cancelada => "cancelada", _ => "asistió",
+    };
 
     private static EstadoCita Estado(MarcaCita marca) => marca switch
     {
@@ -107,6 +125,30 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
         tx.Commit();
     }
 
+    /// <summary>
+    /// Marca a mano la asistencia de una cita (asistió, no asistió, cancelada): el calendario ya no la cambia al
+    /// reimportar. Nulo devuelve la cita a lo que dice su título en el calendario.
+    /// </summary>
+    public void MarcarAsistencia(long citaId, EstadoCita? estado, AutorCambio autor)
+    {
+        using var c = baseDatos.Abrir();
+        using var tx = c.BeginTransaction();
+        var fila = c.QuerySingleOrDefault<(string Estado, string? Titulo, string CamposEditados)?>(
+            "SELECT estado, titulo, campos_editados FROM citas WHERE id = @citaId;", new { citaId }, tx);
+        if (fila is not { } f) return;
+
+        var editados = JsonSerializer.Deserialize<List<string>>(f.CamposEditados) ?? [];
+        editados.Remove("estado");
+        if (estado is not null) editados.Add("estado");
+        string nuevo = Codigo(estado ?? Estado(MarcaTitulo.Analizar(f.Titulo).Marca));
+
+        c.Execute($"UPDATE citas SET estado = @nuevo, campos_editados = @editados, actualizado_en = {Ahora} WHERE id = @citaId;",
+                  new { nuevo, editados = JsonSerializer.Serialize(editados), citaId }, tx);
+        RegistroCambios.Registrar(c, tx, autor, "citas", citaId, "estado", f.Estado,
+                                  estado is null ? $"{nuevo} (según el calendario)" : nuevo);
+        tx.Commit();
+    }
+
     // ───────────── Importación del calendario ─────────────
 
     private sealed record Existente(long Id, long PacienteId, string Inicio, string Fin, long Minutos, string Estado,
@@ -152,6 +194,7 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
                                             transaction: tx)
             .ToDictionary(x => (x.Uid, x.Ocurrencia));
         var vistas = new HashSet<(string, string)>();
+        var avisos = new List<string>(calendario.Avisos);
         int nuevas = 0, actualizadas = 0, restauradas = 0, sinCambios = 0;
 
         foreach (var cita in calendario.Citas)
@@ -191,6 +234,16 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
                 ["minutos"] = antes.Minutos, ["estado"] = antes.Estado, ["titulo"] = antes.Titulo,
             };
             var cambios = valores.Where(v => !editados.Contains(v.Key) && !Equals(anteriores[v.Key], v.Value)).ToList();
+
+            // Asistencia marcada en la app: se respeta; solo se avisa si el calendario cambió su marca y ahora dice otra cosa.
+            if (editados.Contains("estado"))
+            {
+                var antesCalendario = Estado(MarcaTitulo.Analizar(antes.Titulo).Marca);
+                var ahoraCalendario = Estado(cita.Marca);
+                if (ahoraCalendario != antesCalendario && Codigo(ahoraCalendario) != antes.Estado)
+                    avisos.Add($"{cita.Inicio:dd/MM HH:mm} {cita.Paciente.Nombre}: marcada en la app como «{Texto(Estado(antes.Estado))}» " +
+                               $"y el calendario ahora dice «{Texto(ahoraCalendario)}». Se deja lo marcado en la app.");
+            }
             foreach (var (columna, nuevo) in cambios)
             {
                 // columna sale de la lista fija de arriba, nunca del archivo.
@@ -222,7 +275,7 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
         }
 
         var resumen = new ResumenImportacion(primera, nuevas, actualizadas, eliminadas, restauradas, sinCambios,
-            nuevos, diferencias, calendario.NoReconocidos, calendario.Avisos, calendario.Desde, calendario.Hasta);
+            nuevos, diferencias, calendario.NoReconocidos, avisos, calendario.Desde, calendario.Hasta);
 
         c.Execute("""
             INSERT INTO importaciones (tipo, archivo, sha256, desde, hasta, resumen)

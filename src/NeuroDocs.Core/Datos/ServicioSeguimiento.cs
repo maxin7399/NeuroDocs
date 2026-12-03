@@ -24,7 +24,7 @@ public sealed record ResumenSeguimiento(
     public int Nuevos => Pacientes.Count(p => p.Resultado.PrimerMes);
     public int EvolucionesPendientes => Pacientes.Sum(p => p.EvolucionesPendientes);
     public int CopagosPendientes => Pacientes.Count(p => p.CopagoPendiente);
-    public int SinOrden => Pacientes.Count(p => p.Orden is null && p.Resultado.Casillas.Count > 0
+    public int SinOrden => Pacientes.Count(p => p.Orden is null && p.Resultado.Casillas.Any(c => c.Estado != EstadoSesion.Cancelada)
                                                 && p.Estado is not { EstaCongelado: true } && p.Estado is not { Abandonado: true });
 }
 
@@ -35,7 +35,7 @@ public sealed record ResumenSeguimiento(
 /// </summary>
 public sealed class ServicioSeguimiento(BaseDatos baseDatos)
 {
-    private sealed record CitaFila(long PacienteId, string Inicio, long Minutos, string Estado);
+    private sealed record CitaFila(long Id, long PacienteId, string Inicio, long Minutos, string Estado, string CamposEditados);
     private sealed record PacienteFila(long Id, string Nombre, string Documento, string TipoDocumento,
                                        string? Modalidad, string? Telefonos, string? TipoCopago);
 
@@ -53,10 +53,10 @@ public sealed class ServicioSeguimiento(BaseDatos baseDatos)
 
         using var c = baseDatos.Abrir();
         var citas = c.Query<CitaFila>("""
-            SELECT paciente_id, inicio, minutos, estado FROM citas
+            SELECT id, paciente_id, inicio, minutos, estado, campos_editados FROM citas
             WHERE eliminada = 0 AND inicio >= @d AND inicio < @h ORDER BY inicio;
             """, new { d = RegistroCitas.Hora(desde), h = RegistroCitas.Hora(hasta) })
-            .Select(x => (x.PacienteId, Cita: new CitaSeguimiento(DateTime.ParseExact(x.Inicio, RegistroCitas.FormatoHora, System.Globalization.CultureInfo.InvariantCulture), (int)x.Minutos, Estado(x.Estado))))
+            .Select(x => (x.PacienteId, Cita: new CitaSeguimiento(DateTime.ParseExact(x.Inicio, RegistroCitas.FormatoHora, System.Globalization.CultureInfo.InvariantCulture), (int)x.Minutos, RegistroCitas.Estado(x.Estado), x.Id, RegistroCitas.EsManual(x.CamposEditados))))
             .ToList();
         var meses = c.Query<MesPaciente>($"SELECT {RegistroMeses.Columnas} FROM meses_paciente WHERE mes IN (@clave, @claveAnterior);",
                                          new { clave, claveAnterior }).ToList();
@@ -100,11 +100,4 @@ public sealed class ServicioSeguimiento(BaseDatos baseDatos)
 
         return new ResumenSeguimiento(mes, lista.OrderBy(x => x.Nombre, StringComparer.CurrentCultureIgnoreCase).ToList(), valorSesion);
     }
-
-    private static EstadoCita Estado(string codigo) => codigo switch
-    {
-        "NO_ASISTIO" => EstadoCita.NoAsistio,
-        "CANCELADA" => EstadoCita.Cancelada,
-        _ => EstadoCita.Normal,
-    };
 }
