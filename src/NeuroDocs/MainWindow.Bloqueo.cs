@@ -228,6 +228,7 @@ public partial class MainWindow
             int i = 0;
             foreach (var el in elementos) Entrar(el, 120 + i++ * 70);
         }
+        AvisarEvoluciones(); // si al abrir estaba bloqueada, el aviso del día sale ahora
     }
 
     private void Sacudir()

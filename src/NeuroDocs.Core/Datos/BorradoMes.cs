@@ -5,9 +5,9 @@ using NeuroDocs.Services;
 namespace NeuroDocs.Datos;
 
 /// <summary>Lo que borra (o borraría, al contar) el borrado de un mes.</summary>
-public sealed record ResumenBorradoMes(DateOnly Mes, int Citas, int Meses, int Ordenes, int Pacientes, int Importaciones)
+public sealed record ResumenBorradoMes(DateOnly Mes, int Citas, int Meses, int Ordenes, int Pacientes, int Importaciones, int Altas = 0)
 {
-    public bool Vacio => Citas + Meses + Ordenes + Pacientes + Importaciones == 0;
+    public bool Vacio => Citas + Meses + Ordenes + Pacientes + Importaciones + Altas == 0;
 
     public string Texto()
     {
@@ -17,6 +17,7 @@ public sealed record ResumenBorradoMes(DateOnly Mes, int Citas, int Meses, int O
             $"{Ordenes} orden(es) del mes",
             $"{Meses} registro(s) del mes (congelado, abandono, copago, solicitud)",
         };
+        if (Altas > 0) partes.Add($"{Altas} alta(s) dadas en este mes");
         if (Pacientes > 0) partes.Add($"{Pacientes} paciente(s) que solo aparecían en este mes");
         if (Importaciones > 0) partes.Add($"{Importaciones} importación(es) del calendario de solo este mes");
         return string.Join(", ", partes) + ".";
@@ -26,7 +27,7 @@ public sealed record ResumenBorradoMes(DateOnly Mes, int Citas, int Meses, int O
 /// <summary>
 /// Borra todo rastro de un mes en la base: sus citas (también las marcadas como eliminadas), las órdenes de ese mes,
 /// lo decidido del mes (congelado, abandono, copago, solicitud), las importaciones del calendario que cubrían solo
-/// ese mes y los pacientes que quedan sin nada (sin citas, órdenes, documentos ni meses). También borra el historial
+/// ese mes, las altas dadas en el mes y los pacientes que quedan sin nada (sin citas, órdenes, documentos ni meses). También borra el historial
 /// de cambios de lo borrado y deja una sola línea que dice qué se borró. Los documentos (planes, informes, PDF
 /// originales) no se tocan: son archivos del paciente, no del seguimiento del mes.
 /// </summary>
@@ -52,7 +53,9 @@ public sealed class BorradoMes(BaseDatos baseDatos)
         var ordenes = Ids(c, tx, "SELECT id, paciente_id FROM ordenes WHERE mes = @clave;", new { clave });
         var importaciones = c.Query<long>(
             "SELECT id FROM importaciones WHERE tipo = 'CALENDARIO' AND desde >= @desde AND hasta < @hasta;", new { desde, hasta }, tx).ToList();
-        var afectados = citas.Concat(meses).Concat(ordenes).Select(x => x.PacienteId).ToHashSet();
+        var altas = Ids(c, tx, "SELECT id, paciente_id FROM ciclos WHERE fecha_alta >= @d AND fecha_alta < @h;",
+                        new { d = mes.ToString("yyyy-MM-dd"), h = mes.AddMonths(1).ToString("yyyy-MM-dd") });
+        var afectados = citas.Concat(meses).Concat(ordenes).Concat(altas).Select(x => x.PacienteId).ToHashSet();
 
         // Primero lo que apunta a otras tablas: meses → órdenes; luego citas y órdenes.
         Borrar(c, tx, "meses_paciente", meses.Select(x => x.Id));
@@ -60,6 +63,10 @@ public sealed class BorradoMes(BaseDatos baseDatos)
         var idsOrdenes = ordenes.Select(x => x.Id).ToList();
         c.Execute("UPDATE meses_paciente SET orden_id = NULL WHERE orden_id IN @idsOrdenes;", new { idsOrdenes }, tx);
         Borrar(c, tx, "ordenes", idsOrdenes);
+        var idsAltas = altas.Select(x => x.Id).ToList();
+        foreach (var tabla in new[] { "citas", "ordenes", "documentos", "meses_paciente" })
+            c.Execute($"UPDATE {tabla} SET ciclo_id = NULL WHERE ciclo_id IN @idsAltas;", new { idsAltas }, tx);
+        Borrar(c, tx, "ciclos", idsAltas);
         c.Execute("DELETE FROM importaciones WHERE id IN @importaciones;", new { importaciones }, tx);
 
         // Pacientes que solo existían por este mes.
@@ -74,7 +81,7 @@ public sealed class BorradoMes(BaseDatos baseDatos)
             """, new { afectados }, tx).ToList();
         Borrar(c, tx, "pacientes", huerfanos);
 
-        var resumen = new ResumenBorradoMes(mes, citas.Count, meses.Count, ordenes.Count, huerfanos.Count, importaciones.Count);
+        var resumen = new ResumenBorradoMes(mes, citas.Count, meses.Count, ordenes.Count, huerfanos.Count, importaciones.Count, altas.Count);
         if (!resumen.Vacio)
             RegistroCambios.Registrar(c, tx, autor, "meses", 0, null, null,
                 $"Se borró {FormatoFecha.MesAnio(mes).ToLowerInvariant()}: {resumen.Texto()}");

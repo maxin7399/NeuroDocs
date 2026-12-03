@@ -26,6 +26,7 @@ public sealed class Entorno : IDisposable
     public RegistroDocumentos RegistroDocumentos { get; }
     public RegistroCitas Citas { get; }
     public RegistroMeses Meses { get; }
+    public RegistroCiclos Ciclos { get; }
     public Parametros Parametros { get; }
     public ServicioSeguimiento Seguimiento { get; }
 
@@ -45,6 +46,7 @@ public sealed class Entorno : IDisposable
         RegistroDocumentos = new RegistroDocumentos(baseDatos);
         Citas = new RegistroCitas(baseDatos);
         Meses = new RegistroMeses(baseDatos);
+        Ciclos = new RegistroCiclos(baseDatos);
         Parametros = new Parametros(baseDatos);
         Seguimiento = new ServicioSeguimiento(baseDatos);
     }

@@ -59,8 +59,50 @@ public partial class MainWindow
 
     private void TareasAlAbrir()
     {
+        IniciarRelojDelDia();
         if (!VerificarCarpetaDocumentos()) return;
         _ = HacerCopiaSiTocaAsync();
+        AvisarEvoluciones();
+    }
+
+    // ───────────── Evoluciones sin subir: al abrir y cada día nuevo ─────────────
+
+    private DateOnly _diaAvisoEvoluciones;
+    private System.Windows.Threading.DispatcherTimer? _relojDia;
+
+    /// <summary>Si la app queda abierta de un día para otro, vuelve a avisar por la mañana.</summary>
+    private void IniciarRelojDelDia()
+    {
+        if (_relojDia is not null) return;
+        _relojDia = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
+        _relojDia.Tick += (_, _) => AvisarEvoluciones();
+        _relojDia.Start();
+    }
+
+    /// <summary>
+    /// Una vez al día (y no con la app bloqueada: se avisa al desbloquear) dice cuántas evoluciones faltan por subir;
+    /// «Ver» abre Seguimiento en el mes de la más antigua, con el filtro «Por atender».
+    /// </summary>
+    private void AvisarEvoluciones()
+    {
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+        if (_bloqueada || _diaAvisoEvoluciones == hoy || _entorno is null) return;
+        _diaAvisoEvoluciones = hoy;
+
+        var pendientes = _entorno.Citas.EvolucionesPendientes(DateTime.Now);
+        if (pendientes.Count == 0) return;
+        var antigua = pendientes[0].FechaInicio; // vienen ordenadas por fecha
+        var es = new System.Globalization.CultureInfo("es-CO");
+        string texto = pendientes.Count == 1
+            ? $"Tienes 1 evolución sin subir, del {antigua.ToString("dddd d 'de' MMMM", es)}."
+            : $"Tienes {pendientes.Count} evoluciones sin subir; la más antigua es del {antigua.ToString("dddd d 'de' MMMM", es)}.";
+        var entorno = _entorno;
+        MostrarAviso(TipoAviso.Advertencia, texto, ("Ver", () =>
+        {
+            if (!ReferenceEquals(_entorno, entorno)) return;
+            SeguimientoModoRadio.IsChecked = true;
+            SeguimientoVista.MostrarPorAtender(DateOnly.FromDateTime(antigua));
+        }));
     }
 
     /// <summary>Si la carpeta de documentos no está (la movieron por fuera), ofrece buscarla. Falso si falta.</summary>

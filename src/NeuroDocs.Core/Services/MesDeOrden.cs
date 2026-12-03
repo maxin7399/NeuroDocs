@@ -19,4 +19,8 @@ public static class MesDeOrden
 
     /// <summary>"2026-12": como se guarda el mes en la base.</summary>
     public static string Clave(DateOnly mes) => $"{mes.Year:0000}-{mes.Month:00}";
+
+    /// <summary>De «AAAA-MM» al primer día del mes.</summary>
+    public static DateOnly DesdeClave(string clave) =>
+        DateOnly.ParseExact(clave + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 }

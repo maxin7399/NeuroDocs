@@ -6,7 +6,8 @@ namespace NeuroDocs.Datos;
 /// <summary>Un paciente en el seguimiento del mes: sus datos, la orden, lo decidido y el cálculo del cobro.</summary>
 public sealed record SeguimientoPaciente(
     long PacienteId, string Nombre, string Documento, string? Modalidad, string? Telefonos, string? TipoCopago,
-    OrdenGuardada? Orden, MesPaciente? Estado, ResultadoSeguimiento Resultado, int EvolucionesPendientes, decimal ValorCopago)
+    OrdenGuardada? Orden, MesPaciente? Estado, ResultadoSeguimiento Resultado, int EvolucionesPendientes, decimal ValorCopago,
+    EstadoCiclo? Ciclo = null, string? Observacion = null)
 {
     public bool Exento => TipoCopago is null or "EXENTO";
     /// <summary>Tiene copago, el mes se cobra (o se cobrará) y no está registrado el pago.</summary>
@@ -24,6 +25,8 @@ public sealed record ResumenSeguimiento(
     public int Nuevos => Pacientes.Count(p => p.Resultado.PrimerMes);
     public int EvolucionesPendientes => Pacientes.Sum(p => p.EvolucionesPendientes);
     public int CopagosPendientes => Pacientes.Count(p => p.CopagoPendiente);
+    public int Ingresos => Pacientes.Count(p => p.Ciclo is { Ingreso: true });
+    public int Egresos => Pacientes.Count(p => p.Ciclo is { Egreso: true });
     public int SinOrden => Pacientes.Count(p => p.Orden is null && p.Resultado.Casillas.Any(c => c.Estado != EstadoSesion.Cancelada)
                                                 && p.Estado is not { EstaCongelado: true } && p.Estado is not { Abandonado: true });
 }
@@ -80,6 +83,18 @@ public sealed class ServicioSeguimiento(BaseDatos baseDatos)
             "SELECT id, nombre, documento, tipo_documento, modalidad, telefonos, tipo_copago FROM pacientes WHERE id IN @ids;", new { ids })
             .ToDictionary(p => p.Id);
 
+        // Ciclo de cada paciente: todas sus citas no canceladas, meses congelados, altas y meses autorizados.
+        var todas = c.Query<(long PacienteId, string Inicio)>(
+            "SELECT paciente_id, inicio FROM citas WHERE eliminada = 0 AND estado <> 'CANCELADA' AND paciente_id IN @ids;", new { ids })
+            .ToLookup(x => x.PacienteId, x => DateTime.ParseExact(x.Inicio, RegistroCitas.FormatoHora, System.Globalization.CultureInfo.InvariantCulture));
+        var congelados = c.Query<(long PacienteId, string Mes)>(
+            "SELECT paciente_id, mes FROM meses_paciente WHERE congelado = 1 AND paciente_id IN @ids;", new { ids })
+            .ToLookup(x => x.PacienteId, x => MesDeOrden.DesdeClave(x.Mes));
+        var autorizados = c.Query<(long PacienteId, string Mes, long Meses)>(
+            "SELECT paciente_id, mes, meses FROM ordenes WHERE meses IS NOT NULL AND mes IS NOT NULL AND paciente_id IN @ids;", new { ids })
+            .ToLookup(x => x.PacienteId, x => new OrdenCiclo(MesDeOrden.DesdeClave(x.Mes), (int)x.Meses));
+        var altas = new RegistroCiclos(baseDatos).Altas(ids);
+
         var lista = new List<SeguimientoPaciente>();
         foreach (long id in ids)
         {
@@ -95,9 +110,20 @@ public sealed class ServicioSeguimiento(BaseDatos baseDatos)
                 Abandono: estado?.Abandonado == true);
             lista.Add(new SeguimientoPaciente(id, p.Nombre, $"{p.TipoDocumento} {p.Documento}", p.Modalidad, p.Telefonos, p.TipoCopago,
                 orden, estado, SeguimientoMes.Calcular(entrada, ahora), pendientes.GetValueOrDefault(id),
-                parametros.ValorCopago(p.TipoCopago)));
+                parametros.ValorCopago(p.TipoCopago),
+                CicloTratamiento.Calcular(mes, todas[id], congelados[id], altas[id], autorizados[id]),
+                Observacion(mes, todas[id], estado?.EstaCongelado == true, congeladosAntes.Contains(id))));
         }
 
         return new ResumenSeguimiento(mes, lista.OrderBy(x => x.Nombre, StringComparer.CurrentCultureIgnoreCase).ToList(), valorSesion);
+    }
+
+    /// <summary>Observación automática de una orden congelada, en el mes congelado y en el siguiente.</summary>
+    private static string? Observacion(DateOnly mes, IEnumerable<DateTime> citas, bool congelado, bool congeladoAntes)
+    {
+        if (!congelado && !congeladoAntes) return null;
+        var mesCongelado = congelado ? mes : mes.AddMonths(-1);
+        int En(DateOnly m) => citas.Count(c => c.Year == m.Year && c.Month == m.Month);
+        return CicloTratamiento.ObservacionCongelado(mesCongelado, En(mesCongelado), En(mesCongelado.AddMonths(1)));
     }
 }

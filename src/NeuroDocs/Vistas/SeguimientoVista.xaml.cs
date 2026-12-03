@@ -72,6 +72,15 @@ public partial class SeguimientoVista : UserControl
         ResumenPanel.Children.Add(borde);
     }
 
+    /// <summary>Abre un mes con el filtro «Por atender» (lo usa el aviso de evoluciones sin subir).</summary>
+    public void MostrarPorAtender(DateOnly mes)
+    {
+        _mes = new DateOnly(mes.Year, mes.Month, 1);
+        _elegido = null;
+        FiltroPendientes.IsChecked = true;
+        Recargar();
+    }
+
     private void MesAnterior_Click(object sender, RoutedEventArgs e) { _mes = _mes.AddMonths(-1); _elegido = null; Recargar(); }
     private void MesSiguiente_Click(object sender, RoutedEventArgs e) { _mes = _mes.AddMonths(1); _elegido = null; Recargar(); }
 
