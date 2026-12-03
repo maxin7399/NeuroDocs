@@ -161,10 +161,11 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
             {
                 // igual: nada que hacer
             }
-            else if (TextoUtil.Normalizar(actual) == TextoUtil.Normalizar(nuevo))
+            else if (TextoUtil.Normalizar(Normalizar(columna, actual)!) == TextoUtil.Normalizar(nuevo))
             {
                 // Solo cambian mayúsculas o tildes ("LAURA PEREZ" → "Laura Pérez"): se toma el mejor escrito.
-                if (!editado && TieneMejorFormato(nuevo, actual))
+                // Un valor guardado antes de normalizarlo así ("Said Ahumada.") también se corrige.
+                if (!editado && (Normalizar(columna, actual) != actual || TieneMejorFormato(nuevo, actual)))
                 {
                     Actualizar(c, tx, existente.Id, columna, nuevo);
                     RegistroCambios.Registrar(c, tx, autor, "pacientes", existente.Id, columna, actual, nuevo);
@@ -282,7 +283,7 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
                   new { valor, id }, tx);
     }
 
-    /// <summary>Formas estándar: CC, VIRTUAL, 11.5, F067, documento sin puntos, espacios recortados.</summary>
+    /// <summary>Formas estándar: CC, VIRTUAL, 11.5, F067, documento sin puntos, nombre sin el punto final del ECC, espacios recortados.</summary>
     private static string? Normalizar(string columna, string? valor)
     {
         if (valor is null) return null;
@@ -291,6 +292,7 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
         {
             ColumnasPaciente.TipoDocumento or ColumnasPaciente.Modalidad => v.ToUpperInvariant(),
             ColumnasPaciente.Documento => DocumentoIdentidad.SoloDigitos(v),
+            ColumnasPaciente.Nombre => v.TrimEnd('.', ',', ';', ' '), // el ECC cierra cada campo con punto: «Nombre: Said Ahumada.»
             ColumnasPaciente.Cie10 => Services.Cie10.Normalizar(v) ?? v.ToUpperInvariant(),
             ColumnasPaciente.TipoCopago => TextoUtil.Normalizar(v).StartsWith("exent") ? "EXENTO" : v.Replace(',', '.').Replace("%", "").Trim(),
             _ => v,

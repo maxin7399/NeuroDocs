@@ -9,10 +9,11 @@ public class RegistroPacientesTests : IDisposable
     private readonly CarpetaTemporal _carpeta = new();
     private readonly RegistroPacientes _pacientes;
     private readonly RegistroOrdenes _ordenes;
+    private readonly BaseDatos _bd;
 
     public RegistroPacientesTests()
     {
-        var bd = new BaseDatos(_carpeta.Archivo("neurodocs.db"));
+        var bd = _bd = new BaseDatos(_carpeta.Archivo("neurodocs.db"));
         bd.Inicializar();
         _pacientes = new RegistroPacientes(bd);
         _ordenes = new RegistroOrdenes(bd);
@@ -54,6 +55,28 @@ public class RegistroPacientesTests : IDisposable
         Assert.Equal("Trastorno cognoscitivo leve", p[ColumnasPaciente.Diagnostico]);
         Assert.Equal("F067", p[ColumnasPaciente.Cie10]);
         Assert.Equal("EXENTO", p[ColumnasPaciente.TipoCopago]);
+    }
+
+    [Fact]
+    public void Sincronizar_NombreConPuntoFinal_SeGuardaSinElPunto()
+    {
+        // El ECC cierra cada campo con punto: «Nombre: Laura Marcela Pérez Ríos.»
+        var r = _pacientes.Sincronizar(Ecc("Laura Marcela Pérez Ríos. "), OrdenCobro(), AutorCambio.Usuario);
+
+        Assert.Equal("Laura Marcela Pérez Ríos", r.Paciente!.Nombre);
+    }
+
+    [Fact]
+    public void Sincronizar_NombreGuardadoConPunto_SeCorrigeSinAvisarDiferencia()
+    {
+        var p = _pacientes.Sincronizar(Ecc(), OrdenCobro(), AutorCambio.Usuario).Paciente!;
+        using (var c = _bd.Abrir()) // como lo guardaba la versión 1.5.x
+            Dapper.SqlMapper.Execute(c, "UPDATE pacientes SET nombre = 'Laura Marcela Pérez Ríos.' WHERE id = @id;", new { id = p.Id });
+
+        var r = _pacientes.Sincronizar(Ecc("Laura Marcela Pérez Ríos."), OrdenCobro(), AutorCambio.Usuario);
+
+        Assert.Empty(r.Diferencias);
+        Assert.Equal("Laura Marcela Pérez Ríos", r.Paciente!.Nombre);
     }
 
     [Fact]

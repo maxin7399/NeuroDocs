@@ -252,10 +252,10 @@ public partial class MainWindow : Window
 
     private static string DetalleResumen(DatosPaciente paciente, DatosOrden orden)
     {
-        // "C.C. 1234567, Ciudad Ejemplo – Atlántico." → "C.C. 1234567"
-        string documento = paciente.Campos.TryGetValue(CamposPaciente.Identificacion, out var id)
-            ? id.Split(',')[0].Trim()
-            : "Documento no encontrado";
+        // "C.C. 1234567, Ciudad Ejemplo – Atlántico." o "C.C 1234567. San Andrés- Santander." → "CC 1234567"
+        string documento = !paciente.Campos.TryGetValue(CamposPaciente.Identificacion, out var id)
+            ? "Documento no encontrado"
+            : DocumentoIdentidad.TryLeer(id, out var leido) ? leido.ToString() : id.Split(',')[0].Trim();
 
         string terapia = orden is { SesionesMensuales: { } s, Meses: { } m }
             ? $"{s} {(s == 1 ? "sesión" : "sesiones")} × {m} {(m == 1 ? "mes" : "meses")}"
