@@ -41,10 +41,11 @@ public partial class MainWindow
         }
 
         PacientesVista.Entorno = _entorno;
-        PacientesVista.Avisar += (nivel, mensaje) => MostrarAviso((TipoAviso)(int)nivel, mensaje);
+        PacientesVista.Avisar += (nivel, mensaje, acciones) => MostrarAviso((TipoAviso)(int)nivel, mensaje, acciones);
         PacientesVista.NuevoDocumentoSolicitado += AbrirDocumentoDePaciente;
         SeguimientoVista.Entorno = _entorno;
-        SeguimientoVista.Avisar += (nivel, mensaje) => MostrarAviso((TipoAviso)(int)nivel, mensaje);
+        SeguimientoVista.Avisar += (nivel, mensaje, acciones) => MostrarAviso((TipoAviso)(int)nivel, mensaje, acciones);
+        Closing += ConfirmarCierre;
         ContentRendered += (_, _) => TareasAlAbrir();
     }
 
@@ -315,9 +316,21 @@ public partial class MainWindow
 
     private void SalirPruebaButton_Click(object sender, RoutedEventArgs e) => SalirDeModoPrueba();
 
+    /// <summary>Al cerrar la app con datos de la ficha sin guardar, pregunta antes de perderlos.</summary>
+    private void ConfirmarCierre(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (!PacientesVista.HayCambiosSinGuardar) return;
+        if (Dialogo.Mostrar("Hay cambios sin guardar en la ficha del paciente. Si cierras NeuroDocs se pierden.\n\n¿Cerrar de todas formas?",
+                            "Cambios sin guardar", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            e.Cancel = true;
+    }
+
     private void SalirDeModoPrueba()
     {
         if (_entornoReal is not { } real) return;
+        if (Dialogo.Mostrar("Al salir del modo de prueba se borra todo lo que hiciste en él (pacientes, citas, documentos y cambios).\n\n¿Salir?",
+                            "Salir del modo de prueba", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
         var prueba = _entorno;
         UsarEntorno(real);
         _entornoReal = null;

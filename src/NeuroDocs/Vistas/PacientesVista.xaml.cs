@@ -11,6 +11,9 @@ namespace NeuroDocs.Vistas;
 
 public enum NivelAviso { Informacion, Exito, Advertencia, Error }
 
+/// <summary>Aviso de una vista para la barra de avisos, con botones opcionales (por ejemplo «Deshacer»).</summary>
+public delegate void AvisoVista(NivelAviso nivel, string mensaje, params (string Texto, Action Accion)[] acciones);
+
 /// <summary>Módulo Pacientes: lista con buscador y ficha editable (datos, órdenes y documentos).</summary>
 public partial class PacientesVista : UserControl
 {
@@ -23,7 +26,10 @@ public partial class PacientesVista : UserControl
     public event Action<Paciente, bool>? NuevoDocumentoSolicitado;
 
     /// <summary>Mensaje para la barra de avisos de la ventana.</summary>
-    public event Action<NivelAviso, string>? Avisar;
+    public event AvisoVista? Avisar;
+
+    /// <summary>La ficha tiene datos editados sin guardar.</summary>
+    public bool HayCambiosSinGuardar => _paciente is not null && HayCambios();
 
     public PacientesVista() => InitializeComponent();
 

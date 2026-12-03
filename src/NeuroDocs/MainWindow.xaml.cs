@@ -490,6 +490,11 @@ public partial class MainWindow : Window
         string mes = MesDeOrden.Clave(EmisionPlan);
         string relativaPdf = carpeta.RutaRelativa(paciente, mes, nombreBase + ".pdf");
         string rutaPdf = carpeta.PrepararDestino(relativaPdf);
+        if (File.Exists(rutaPdf) &&
+            Dialogo.Mostrar($"Ya existe «{Path.GetFileName(rutaPdf)}» en la carpeta del paciente (creado el " +
+                            $"{File.GetLastWriteTime(rutaPdf):d 'de' MMMM 'a las' h:mm tt}).\n\nSi sigues, se reemplaza por el nuevo. ¿Reemplazarlo?",
+                            "Documento ya generado", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
         string? relativaDocx = conservarWord ? Path.ChangeExtension(relativaPdf, ".docx") : null;
         string rutaDocx = relativaDocx is not null
             ? carpeta.PrepararDestino(relativaDocx)

@@ -26,7 +26,7 @@ public partial class SeguimientoVista : UserControl
     private SeguimientoPaciente? _elegido;
     private bool _cargando; // no guardar mientras se llenan los controles
 
-    public event Action<NivelAviso, string>? Avisar;
+    public event AvisoVista? Avisar;
 
     public SeguimientoVista() => InitializeComponent();
 
@@ -159,11 +159,19 @@ public partial class SeguimientoVista : UserControl
             ListaPacientes.SelectedItem = fila;
 
         var menu = new ContextMenu { PlacementTarget = el, Placement = PlacementMode.Bottom };
+        // Para deshacer: lo marcado antes en la app, o nulo si seguía al calendario.
+        EstadoCita? anterior = !casilla.Manual ? null : casilla.Estado switch
+        {
+            EstadoSesion.NoAsistio => EstadoCita.NoAsistio,
+            EstadoSesion.Cancelada => EstadoCita.Cancelada,
+            _ => EstadoCita.Normal,
+        };
         void Opcion(string texto, EstadoCita? estado, bool actual, bool habilitada = true)
         {
             var item = new MenuItem { Header = texto, IsCheckable = false, IsChecked = actual, IsEnabled = habilitada };
             item.Click += (_, _) => Cambiar((en, _) => en.Citas.MarcarAsistencia(casilla.CitaId, estado, AutorCambio.Usuario),
-                estado is null ? "La cita vuelve a lo que dice el calendario." : $"Cita marcada: {texto.ToLower(Colombia)}.");
+                estado is null ? "La cita vuelve a lo que dice el calendario." : $"Cita marcada: {texto.ToLower(Colombia)}.",
+                (en, _) => en.Citas.MarcarAsistencia(casilla.CitaId, anterior, AutorCambio.Usuario));
             menu.Items.Add(item);
         }
         Opcion("Asistió", EstadoCita.Normal, casilla.Manual && casilla.Estado == EstadoSesion.Asistio);
@@ -253,20 +261,49 @@ public partial class SeguimientoVista : UserControl
 
     // ───────────── Acciones del mes ─────────────
 
-    /// <summary>Guarda, recalcula el mes y deja elegido al mismo paciente.</summary>
-    private void Cambiar(Action<Entorno, long> accion, string? aviso = null)
+    /// <summary>
+    /// Guarda, recalcula el mes y deja elegido al mismo paciente. Con <paramref name="deshacer"/>, el aviso trae el
+    /// botón «Deshacer» (solo mientras siga el mismo entorno: nunca deshace en la base real algo hecho en prueba).
+    /// </summary>
+    private void Cambiar(Action<Entorno, long> accion, string? aviso = null, Action<Entorno, long>? deshacer = null)
     {
         if (_cargando || _entorno is null || _elegido is null) return;
-        accion(_entorno, _elegido.PacienteId);
+        var entorno = _entorno;
+        long pacienteId = _elegido.PacienteId;
+        accion(entorno, pacienteId);
         Recargar();
-        if (aviso is not null) Avisar?.Invoke(NivelAviso.Exito, aviso);
+        if (aviso is null) return;
+        if (deshacer is null)
+        {
+            Avisar?.Invoke(NivelAviso.Exito, aviso);
+            return;
+        }
+        Avisar?.Invoke(NivelAviso.Exito, aviso, ("Deshacer", () =>
+        {
+            if (!ReferenceEquals(_entorno, entorno)) return;
+            deshacer(entorno, pacienteId);
+            Recargar();
+            Avisar?.Invoke(NivelAviso.Informacion, "Se deshizo el cambio.");
+        }));
     }
 
-    private void CongeladoCheck_Click(object sender, RoutedEventArgs e) =>
-        Cambiar((en, id) => en.Meses.Congelar(id, _mes, CongeladoCheck.IsChecked == true, AutorCambio.Usuario));
+    private void CongeladoCheck_Click(object sender, RoutedEventArgs e)
+    {
+        var mes = _mes;
+        bool congelar = CongeladoCheck.IsChecked == true;
+        Cambiar((en, id) => en.Meses.Congelar(id, mes, congelar, AutorCambio.Usuario),
+                congelar ? "Orden congelada: este mes no se cobra y sus citas pasan al siguiente." : "La orden ya no está congelada.",
+                (en, id) => en.Meses.Congelar(id, mes, !congelar, AutorCambio.Usuario));
+    }
 
-    private void AbandonoCheck_Click(object sender, RoutedEventArgs e) =>
-        Cambiar((en, id) => en.Meses.MarcarAbandono(id, _mes, AbandonoCheck.IsChecked == true, AutorCambio.Usuario));
+    private void AbandonoCheck_Click(object sender, RoutedEventArgs e)
+    {
+        var mes = _mes;
+        bool abandono = AbandonoCheck.IsChecked == true;
+        Cambiar((en, id) => en.Meses.MarcarAbandono(id, mes, abandono, AutorCambio.Usuario),
+                abandono ? "Marcado como abandono: este mes no se cobra." : "Se quitó el abandono.",
+                (en, id) => en.Meses.MarcarAbandono(id, mes, !abandono, AutorCambio.Usuario));
+    }
 
     private void SolicitudCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -282,28 +319,46 @@ public partial class SeguimientoVista : UserControl
             Avisar?.Invoke(NivelAviso.Advertencia, "Escribe las sesiones mensuales de la orden (por ejemplo 10 u 8).");
             return;
         }
-        Cambiar((en, _) => en.Ordenes.CambiarSesionesMes(orden.Id, sesiones, AutorCambio.Usuario), "Sesiones de la orden guardadas.");
+        int? antes = orden.SesionesMes is { } n ? (int)n : null;
+        if (antes == sesiones) return;
+        Cambiar((en, _) => en.Ordenes.CambiarSesionesMes(orden.Id, sesiones, AutorCambio.Usuario), $"Sesiones de la orden: {sesiones}.",
+                (en, _) => en.Ordenes.CambiarSesionesMes(orden.Id, antes, AutorCambio.Usuario));
     }
 
-    private void RegistrarPago_Click(object sender, RoutedEventArgs e) =>
-        Cambiar((en, id) => en.Meses.RegistrarPagoCopago(id, _mes, DateOnly.FromDateTime(DateTime.Today), ComprobanteBox.Text, AutorCambio.Usuario),
-                "Pago del copago registrado.");
+    private void RegistrarPago_Click(object sender, RoutedEventArgs e)
+    {
+        var mes = _mes;
+        Cambiar((en, id) => en.Meses.RegistrarPagoCopago(id, mes, DateOnly.FromDateTime(DateTime.Today), ComprobanteBox.Text, AutorCambio.Usuario),
+                "Pago del copago registrado.",
+                (en, id) => en.Meses.RegistrarPagoCopago(id, mes, null, null, AutorCambio.Usuario));
+    }
 
-    private void DeshacerPago_Click(object sender, RoutedEventArgs e) =>
-        Cambiar((en, id) => en.Meses.RegistrarPagoCopago(id, _mes, null, null, AutorCambio.Usuario));
+    private void DeshacerPago_Click(object sender, RoutedEventArgs e)
+    {
+        if (Dialogo.Mostrar("Se quitará el pago registrado del copago de este mes (fecha y comprobante). ¿Quitarlo?",
+                            "Copago", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+        Cambiar((en, id) => en.Meses.RegistrarPagoCopago(id, _mes, null, null, AutorCambio.Usuario), "Se quitó el pago del copago.");
+    }
 
     private void EvolucionSubida_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: long citaId })
-            Cambiar((en, _) => en.Citas.MarcarEvolucion(citaId, EstadoEvolucion.Subida, AutorCambio.Usuario, DateTime.Now));
+            Cambiar((en, _) => en.Citas.MarcarEvolucion(citaId, EstadoEvolucion.Subida, AutorCambio.Usuario, DateTime.Now),
+                    "Evolución marcada como subida.",
+                    (en, _) => en.Citas.MarcarEvolucion(citaId, EstadoEvolucion.Pendiente, AutorCambio.Usuario, DateTime.Now));
     }
 
     private void TodasSubidas_Click(object sender, RoutedEventArgs e)
     {
         if (EvolucionesLista.ItemsSource is not IEnumerable<Evolucion> lista) return;
         var ids = lista.Select(x => x.Id).ToList();
+        if (Dialogo.Mostrar($"Se marcarán como subidas las {ids.Count} evoluciones pendientes de {_elegido?.Nombre}. ¿Seguir?",
+                            "Evoluciones", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
         Cambiar((en, _) => { foreach (var id in ids) en.Citas.MarcarEvolucion(id, EstadoEvolucion.Subida, AutorCambio.Usuario, DateTime.Now); },
-                $"{ids.Count} evoluciones marcadas como subidas.");
+                $"{ids.Count} evoluciones marcadas como subidas.",
+                (en, _) => { foreach (var id in ids) en.Citas.MarcarEvolucion(id, EstadoEvolucion.Pendiente, AutorCambio.Usuario, DateTime.Now); });
     }
 
     private void WhatsApp_Click(object sender, RoutedEventArgs e)
