@@ -26,9 +26,13 @@ public sealed record DocumentoIdentidad(string Tipo, string Numero)
     private static readonly Regex NumeroTrasNombre = new(@"[:\s]\s*(?:No\.?|N[º°]|#)?\s*(\d[\d.]{3,})", RegexOptions.Compiled);
 
     /// <summary>Busca el primer documento en el texto. Falso si no hay tipo y número reconocibles.</summary>
-    public static bool TryLeer(string? texto, out DocumentoIdentidad documento)
+    public static bool TryLeer(string? texto, out DocumentoIdentidad documento) => TryUbicar(texto, out documento, out _, out _);
+
+    /// <summary>Como <see cref="TryLeer"/>, y además dónde está en el texto (para separar lo que va antes y después).</summary>
+    public static bool TryUbicar(string? texto, out DocumentoIdentidad documento, out int inicio, out int fin)
     {
         documento = null!;
+        inicio = fin = -1;
         if (string.IsNullOrWhiteSpace(texto)) return false;
 
         var m = Abreviado.Match(texto);
@@ -36,6 +40,7 @@ public sealed record DocumentoIdentidad(string Tipo, string Numero)
         {
             string tipo = Regex.Replace(m.Groups[1].Value, @"[.\s]", "").ToUpperInvariant();
             documento = new DocumentoIdentidad(tipo == "PPT" ? "PT" : tipo, SoloDigitos(m.Groups[2].Value));
+            (inicio, fin) = (m.Index, m.Index + m.Length);
             return true;
         }
 
@@ -46,6 +51,7 @@ public sealed record DocumentoIdentidad(string Tipo, string Numero)
             var numero = NumeroTrasNombre.Match(texto, nombre.Index + nombre.Length);
             if (!numero.Success) continue;
             documento = new DocumentoIdentidad(tipo, SoloDigitos(numero.Groups[1].Value));
+            (inicio, fin) = (nombre.Index, numero.Index + numero.Length);
             return true;
         }
         return false;

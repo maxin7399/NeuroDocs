@@ -148,6 +148,17 @@ Por paciente y mes, desde las citas (sin guardar nada):
 
 Los pasos 1 y 2 no dependen entre sí. El 4 se puede validar con noviembre antes de tener pantalla.
 
+### Avance (2 de diciembre de 2026)
+
+Hechos en Core, con pruebas, sin pantalla todavía:
+
+- **Paso 1**: `002_seguimiento.sql` (`citas`, `meses_paciente`, `parametros`, `importaciones`) y `Parametros`.
+- **Paso 2**: `LectorIcs` (UTC, TZID, líneas partidas, día completo, RRULE semanal/diaria con COUNT/UNTIL/BYDAY/INTERVAL, EXDATE, RECURRENCE-ID movidas y canceladas), `LectorCalendario` (zip o .ics, elige el calendario con más citas), `TituloCita` y `MarcaTitulo` (marcas mal escritas por distancia de edición; las irreconocibles no se marcan y dan aviso). Calendario real: 914 citas, 62 inasistencias, 85 pacientes, ningún aviso.
+- **Paso 3**: `RegistroCitas.Importar` (vista previa, UID + ocurrencia, eliminadas y restauradas, primera importación sin evoluciones pendientes del pasado) e `ImportadorExcelSeguimiento` (ficha, orden del mes, copago pagado, solicitud). Excel real sobre el calendario: 53 filas, 262 datos completados, 50 órdenes, 6 pacientes con diferencias (teléfono, nombre, edad) para revisar.
+- **Paso 4**: `SeguimientoMes.Calcular`. Noviembre real: 448 sesiones = $6.228.096, igual que la relación (las diferencias de día son fechas mal copiadas al Excel).
+
+Falta: un servicio que arme la entrada del cálculo desde la base (citas + orden del mes + congelado), los pasos 5–9 y la pantalla.
+
 ## Pendiente de confirmar (no bloquea)
 
 - Que una cita pasada sin «NO ASISTIO» cuenta como asistida (así lleva hoy su calendario).

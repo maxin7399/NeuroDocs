@@ -1,0 +1,268 @@
+using System.Data;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using ClosedXML.Excel;
+using Dapper;
+using NeuroDocs.Services;
+
+namespace NeuroDocs.Datos;
+
+/// <summary>Una fila del Excel de seguimiento del profesional, ya interpretada.</summary>
+/// <param name="Valores">Columnas de <c>pacientes</c> (nombre, edad, teléfonos, fecha de inicio, modalidad, copago, CIE-10, diagnóstico).</param>
+/// <param name="CopagoPagado">Casilla «PAGO COPAGO»: ✓ / ✗ / vacía.</param>
+/// <param name="SolicitudOrden">SIN_SOLICITAR / EN_TRAMITE / DESCARGADA, o nulo si la casilla está vacía.</param>
+public sealed record FilaExcelSeguimiento(
+    int Fila, string Nombre, DocumentoIdentidad? Documento,
+    IReadOnlyDictionary<string, string?> Valores,
+    bool OrdenPendiente, string? NumeroOrden, int? Meses,
+    bool? CopagoPagado, string? SolicitudOrden);
+
+public sealed record ResumenExcel(
+    int Filas, int Actualizados,
+    IReadOnlyList<string> PacientesNuevos,
+    IReadOnlyList<(string Paciente, IReadOnlyList<Diferencia> Diferencias)> Diferencias,
+    int Completados, int OrdenesNuevas, IReadOnlyList<string> Avisos)
+{
+    public string Texto()
+    {
+        var partes = new List<string> { $"{Filas} fila(s) leída(s)", $"{Completados} dato(s) completado(s)", $"{OrdenesNuevas} orden(es) nueva(s)" };
+        if (PacientesNuevos.Count > 0) partes.Add($"{PacientesNuevos.Count} paciente(s) nuevo(s)");
+        if (Diferencias.Count > 0) partes.Add($"{Diferencias.Count} paciente(s) con datos distintos por revisar");
+        if (Avisos.Count > 0) partes.Add($"{Avisos.Count} aviso(s)");
+        return string.Join(", ", partes) + ".";
+    }
+}
+
+/// <summary>
+/// Trae una sola vez los datos del Excel mensual que el profesional llevaba a mano, para no empezar en blanco:
+/// por documento (columnas CC/TI) completa la ficha (teléfono, edad, fecha de inicio, modalidad, copago, CIE-10,
+/// diagnóstico), registra la orden del mes (número y meses autorizados) y el estado del mes (copago pagado,
+/// solicitud de la orden). Lo que ya está en la base no se pisa: las diferencias se devuelven para revisarlas.
+/// Las casillas S1–S5 no se importan: salen del calendario.
+/// </summary>
+public sealed class ImportadorExcelSeguimiento(BaseDatos baseDatos)
+{
+    private static readonly string[] Meses =
+        ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+    // ───────────── Lectura ─────────────
+
+    /// <summary>Lee la hoja del mes (por su nombre, «NOVIEMBRE»; si no está, la primera).</summary>
+    public static IReadOnlyList<FilaExcelSeguimiento> Leer(string ruta, DateOnly mes, List<string> avisos)
+    {
+        using var libro = new XLWorkbook(ruta);
+        string nombreMes = Meses[mes.Month - 1];
+        var hoja = libro.Worksheets.FirstOrDefault(h => TextoUtil.Normalizar(h.Name).Trim() == nombreMes) ?? libro.Worksheet(1);
+        return Leer(hoja, avisos);
+    }
+
+    internal static IReadOnlyList<FilaExcelSeguimiento> Leer(IXLWorksheet hoja, List<string> avisos)
+    {
+        // El encabezado no siempre está en la primera fila: se busca la que dice «NOMBRE PACIENTE».
+        var encabezado = hoja.RowsUsed().Take(20).FirstOrDefault(f => f.CellsUsed().Any(c => Clave(c.GetString()) == "nombre paciente"));
+        if (encabezado is null)
+        {
+            avisos.Add($"La hoja «{hoja.Name}» no tiene la columna «NOMBRE PACIENTE».");
+            return [];
+        }
+
+        var columnas = new Dictionary<string, int>();
+        foreach (var celda in encabezado.CellsUsed())
+        {
+            string k = Clave(celda.GetString());
+            string? campo = k switch
+            {
+                "nombre paciente" => "nombre",
+                "cc" => "cc",
+                "ti" => "ti",
+                "estado orden" => "estado orden",
+                "edad" => "edad",
+                "copago" => "copago",
+                "pago copago" => "pago copago",
+                "cantidad" => "cantidad",
+                "cie 10" or "cie10" => "cie10",
+                _ when k.StartsWith("fecha de inicio") => "fecha inicio",
+                _ when k.StartsWith("telefono") => "telefono",
+                _ when k.StartsWith("modalidad") => "modalidad",
+                _ when k.StartsWith("solicitud") => "solicitud",
+                _ when k.StartsWith("orden n") => "numero orden",
+                _ when k.StartsWith("diagnostico") => "diagnostico",
+                _ => null,
+            };
+            if (campo is not null) columnas.TryAdd(campo, celda.Address.ColumnNumber);
+        }
+
+        var filas = new List<FilaExcelSeguimiento>();
+        foreach (var fila in hoja.RowsUsed().Where(f => f.RowNumber() > encabezado.RowNumber()))
+        {
+            string Texto(string campo) => columnas.TryGetValue(campo, out int n) ? fila.Cell(n).GetFormattedString().Trim() : "";
+            IXLCell? Celda(string campo) => columnas.TryGetValue(campo, out int n) ? fila.Cell(n) : null;
+
+            string nombre = Texto("nombre");
+            if (nombre.Length == 0) continue;
+
+            DocumentoIdentidad? documento = null;
+            foreach (var tipo in new[] { "cc", "ti" })
+            {
+                string numero = DocumentoIdentidad.SoloDigitos(Texto(tipo));
+                if (numero.Length >= 5) { documento = new DocumentoIdentidad(tipo.ToUpperInvariant(), numero); break; }
+            }
+            if (documento is null)
+            {
+                avisos.Add($"Fila {fila.RowNumber()} ({nombre}): sin documento en CC ni TI; no se importa.");
+                continue;
+            }
+
+            var valores = new Dictionary<string, string?>
+            {
+                [ColumnasPaciente.Nombre] = nombre,
+                [ColumnasPaciente.Edad] = int.TryParse(Texto("edad"), out int edad) ? $"{edad} años" : null,
+                [ColumnasPaciente.Telefonos] = Telefonos(Texto("telefono")),
+                [ColumnasPaciente.FechaInicio] = Fecha(Celda("fecha inicio")),
+                [ColumnasPaciente.Modalidad] = Texto("modalidad") is { Length: > 0 } m ? m : null,
+                [ColumnasPaciente.TipoCopago] = Texto("copago") is { Length: > 0 } cp ? cp : null,
+                [ColumnasPaciente.Cie10] = Texto("cie10") is { Length: > 0 } cie ? cie : null,
+                [ColumnasPaciente.Diagnostico] = Texto("diagnostico") is { Length: > 0 } dx ? TextoUtil.MayusculaInicial(dx) : null,
+            };
+
+            string numeroOrden = Regex.Replace(Texto("numero orden"), @"\s", "");
+            var meses = Regex.Match(Texto("cantidad"), @"\d+");
+            filas.Add(new FilaExcelSeguimiento(
+                fila.RowNumber(), nombre, documento, valores,
+                OrdenPendiente: Clave(Texto("estado orden")) == "pendiente",
+                NumeroOrden: Regex.IsMatch(numeroOrden, @"\d{3,}") ? numeroOrden : null,
+                Meses: meses.Success ? int.Parse(meses.Value) : null,
+                CopagoPagado: Texto("pago copago") switch { "✓" => true, "✗" => false, _ => null },
+                SolicitudOrden: Clave(Texto("solicitud")) switch
+                {
+                    "en tramite" => "EN_TRAMITE",
+                    "sin solicitar" => "SIN_SOLICITAR",
+                    "descargada" or "descargado" => "DESCARGADA",
+                    _ => null,
+                }));
+        }
+        return filas;
+    }
+
+    private static string Clave(string texto) => Regex.Replace(TextoUtil.Normalizar(texto), @"[^a-z0-9 ]", "").Trim();
+
+    /// <summary>
+    /// «300 111 2233 - 3014445566» → «3001112233 / 3014445566». Los grupos de dígitos se juntan hasta formar un
+    /// número (10 dígitos como mucho); un número de 7 a 10 dígitos que ya no cabe empieza otro.
+    /// </summary>
+    internal static string? Telefonos(string texto)
+    {
+        var numeros = new List<string>();
+        string actual = "";
+        foreach (Match m in Regex.Matches(texto, @"\d+"))
+        {
+            if (actual.Length >= 7 && actual.Length + m.Value.Length > 10)
+            {
+                numeros.Add(actual);
+                actual = "";
+            }
+            actual += m.Value;
+        }
+        if (actual.Length >= 7) numeros.Add(actual);
+        return numeros.Count == 0 ? null : string.Join(" / ", numeros.Distinct());
+    }
+
+    /// <summary>La fecha puede venir como fecha de Excel o como texto dd/MM/aaaa.</summary>
+    private static string? Fecha(IXLCell? celda)
+    {
+        if (celda is null || celda.IsEmpty()) return null;
+        if (celda.DataType == XLDataType.DateTime) return celda.GetDateTime().ToString("yyyy-MM-dd");
+        string[] formatos = ["d/M/yyyy", "d/M/yy", "d-M-yyyy", "yyyy-MM-dd"];
+        return DateTime.TryParseExact(celda.GetString().Trim(), formatos, CultureInfo.InvariantCulture, DateTimeStyles.None, out var f)
+            ? f.ToString("yyyy-MM-dd") : null;
+    }
+
+    // ───────────── Importación ─────────────
+
+    /// <param name="mes">El mes de la hoja: a él se asocian la orden, el copago y la solicitud.</param>
+    /// <param name="simular">Vista previa: todo en una transacción que se deshace.</param>
+    public ResumenExcel Importar(IReadOnlyList<FilaExcelSeguimiento> filas, DateOnly mes, AutorCambio autor,
+                                 IReadOnlyList<string>? avisosLectura = null, bool simular = false)
+    {
+        var pacientes = new RegistroPacientes(baseDatos);
+        var avisos = new List<string>(avisosLectura ?? []);
+        var nuevos = new List<string>();
+        var diferencias = new List<(string, IReadOnlyList<Diferencia>)>();
+        int completados = 0, actualizados = 0, ordenesNuevas = 0;
+        string claveMes = MesDeOrden.Clave(mes);
+
+        using var c = baseDatos.Abrir();
+        using var tx = c.BeginTransaction();
+
+        foreach (var fila in filas.Where(f => f.Documento is not null))
+        {
+            var r = pacientes.RegistrarEn(c, tx, fila.Documento!, fila.Valores, autor);
+            if (!r.Exito || r.Paciente is null)
+            {
+                avisos.Add($"Fila {fila.Fila} ({fila.Nombre}): {r.Error}");
+                continue;
+            }
+            string quien = $"{r.Paciente.Nombre} ({fila.Documento})";
+            if (r.Nuevo) nuevos.Add(quien);
+            completados += r.Completados.Count;
+            if (r.Completados.Count > 0) actualizados++;
+            if (r.Diferencias.Count > 0) diferencias.Add((quien, r.Diferencias));
+
+            long? ordenId = fila.OrdenPendiente ? null : RegistrarOrden(c, tx, r.Paciente.Id, fila, claveMes, autor, avisos, ref ordenesNuevas);
+            RegistrarMes(c, tx, r.Paciente.Id, claveMes, ordenId, fila, autor);
+        }
+
+        if (simular) tx.Rollback(); else tx.Commit();
+        return new ResumenExcel(filas.Count, actualizados, nuevos, diferencias, completados, ordenesNuevas, avisos);
+    }
+
+    private sealed record OrdenPrevia(long Id, long PacienteId);
+
+    private static long? RegistrarOrden(IDbConnection c, IDbTransaction tx, long pacienteId, FilaExcelSeguimiento fila,
+                                        string claveMes, AutorCambio autor, List<string> avisos, ref int nuevas)
+    {
+        if (fila.NumeroOrden is not { } numero) return null;
+        var previa = c.QueryFirstOrDefault<OrdenPrevia>(
+            "SELECT id, paciente_id FROM ordenes WHERE numero = @numero;", new { numero }, tx);
+        if (previa is { } p)
+        {
+            if (p.PacienteId != pacienteId)
+                avisos.Add($"Fila {fila.Fila} ({fila.Nombre}): la orden {numero} ya está registrada para otro paciente; no se importa.");
+            return p.PacienteId == pacienteId ? p.Id : null;
+        }
+
+        long id = c.ExecuteScalar<long>("""
+            INSERT INTO ordenes (paciente_id, tipo, numero, mes, meses, cie10)
+            VALUES (@pacienteId, 'COBRO', @numero, @claveMes, @Meses, @cie10)
+            RETURNING id;
+            """, new { pacienteId, numero, claveMes, fila.Meses, cie10 = Cie10.Normalizar(fila.Valores.GetValueOrDefault(ColumnasPaciente.Cie10)) }, tx);
+        RegistroCambios.Registrar(c, tx, autor, "ordenes", id, null, null, $"Orden {numero} importada del Excel de seguimiento ({claveMes})");
+        nuevas++;
+        return id;
+    }
+
+    /// <summary>El estado del mes: solo se escribe lo que la base aún no tiene.</summary>
+    private static void RegistrarMes(IDbConnection c, IDbTransaction tx, long pacienteId, string claveMes, long? ordenId,
+                                     FilaExcelSeguimiento fila, AutorCambio autor)
+    {
+        bool conCopago = fila.Valores.GetValueOrDefault(ColumnasPaciente.TipoCopago) is { } cp && !TextoUtil.Normalizar(cp).StartsWith("exent");
+        string? pagado = conCopago && fila.CopagoPagado == true ? $"{claveMes}-01" : null;
+        if (ordenId is null && pagado is null && fila.SolicitudOrden is null) return;
+
+        long id = c.ExecuteScalar<long>("""
+            INSERT INTO meses_paciente (paciente_id, mes) VALUES (@pacienteId, @claveMes)
+            ON CONFLICT (paciente_id, mes) DO UPDATE SET paciente_id = paciente_id
+            RETURNING id;
+            """, new { pacienteId, claveMes }, tx);
+        int n = c.Execute("""
+            UPDATE meses_paciente SET
+                orden_id = COALESCE(orden_id, @ordenId),
+                copago_pagado_en = COALESCE(copago_pagado_en, @pagado),
+                copago_comprobante = CASE WHEN copago_pagado_en IS NULL AND @pagado IS NOT NULL THEN 'Pagado según el Excel de seguimiento' ELSE copago_comprobante END,
+                solicitud_orden = CASE WHEN solicitud_orden = 'SIN_SOLICITAR' AND @solicitud IS NOT NULL THEN @solicitud ELSE solicitud_orden END
+            WHERE id = @id;
+            """, new { id, ordenId, pagado, solicitud = fila.SolicitudOrden }, tx);
+        if (n > 0)
+            RegistroCambios.Registrar(c, tx, autor, "meses_paciente", id, null, null, $"Estado de {claveMes} importado del Excel de seguimiento");
+    }
+}

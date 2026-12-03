@@ -110,6 +110,25 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
     public ResultadoRegistro Registrar(DocumentoIdentidad documento, IReadOnlyDictionary<string, string?> valores,
                                        AutorCambio autor, bool simular = false)
     {
+        using var c = baseDatos.Abrir();
+        using var tx = c.BeginTransaction();
+        var resultado = RegistrarEn(c, tx, documento, valores, autor);
+        if (simular || !resultado.Exito)
+        {
+            tx.Rollback();
+            return resultado.Nuevo ? resultado with { Paciente = null } : resultado;
+        }
+        tx.Commit();
+        return resultado;
+    }
+
+    /// <summary>
+    /// <see cref="Registrar"/> dentro de una transacción ajena (la importación del calendario registra pacientes y
+    /// citas juntos, y en la vista previa deshace todo). No confirma ni deshace la transacción.
+    /// </summary>
+    internal ResultadoRegistro RegistrarEn(IDbConnection c, IDbTransaction tx, DocumentoIdentidad documento,
+                                           IReadOnlyDictionary<string, string?> valores, AutorCambio autor)
+    {
         // Solo columnas conocidas, con valor y válidas (un dato raro de un PDF no impide registrar al paciente).
         var limpios = valores
             .Where(v => ColumnasPaciente.Buscar(v.Key) is not null && !string.IsNullOrWhiteSpace(v.Value))
@@ -118,9 +137,6 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
             .ToDictionary(v => v.Key, v => v.Valor);
         limpios[ColumnasPaciente.TipoDocumento] = documento.Tipo;
         limpios[ColumnasPaciente.Documento] = documento.Numero;
-
-        using var c = baseDatos.Abrir();
-        using var tx = c.BeginTransaction();
 
         var existente = ObtenerPorDocumento(c, tx, documento);
         if (existente is null)
@@ -134,13 +150,7 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
                 $"INSERT INTO pacientes ({columnas}) VALUES ({parametros}) RETURNING id;",
                 new DynamicParameters(limpios.ToDictionary(v => v.Key, v => (object?)v.Value)), tx);
             RegistroCambios.Registrar(c, tx, autor, "pacientes", id, null, null, $"Paciente creado: {nombre} ({documento})");
-            if (simular)
-            {
-                tx.Rollback();
-                return new ResultadoRegistro(null, true, [], []);
-            }
-            tx.Commit();
-            return new ResultadoRegistro(Obtener(c, null, id), true, [], []);
+            return new ResultadoRegistro(Obtener(c, tx, id), true, [], []);
         }
 
         var completados = new List<string>();
@@ -177,8 +187,7 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
             }
         }
 
-        if (simular) tx.Rollback(); else tx.Commit();
-        return new ResultadoRegistro(Obtener(c, null, existente.Id), false, completados, diferencias);
+        return new ResultadoRegistro(Obtener(c, tx, existente.Id), false, completados, diferencias);
     }
 
     /// <summary>El profesional aceptó los datos nuevos de un PDF o correo: se aplican y quedan en el historial.</summary>
@@ -254,7 +263,7 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
     private static Paciente? Obtener(IDbConnection c, IDbTransaction? tx, long id) =>
         c.Query("SELECT * FROM pacientes WHERE id = @id;", new { id }, tx).Select(Leer).FirstOrDefault();
 
-    private static Paciente? ObtenerPorDocumento(IDbConnection c, IDbTransaction? tx, DocumentoIdentidad d) =>
+    internal static Paciente? ObtenerPorDocumento(IDbConnection c, IDbTransaction? tx, DocumentoIdentidad d) =>
         c.Query("SELECT * FROM pacientes WHERE tipo_documento = @Tipo AND documento = @Numero;", d, tx)
          .Select(Leer).FirstOrDefault();
 

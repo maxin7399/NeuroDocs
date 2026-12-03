@@ -1,0 +1,145 @@
+using NeuroDocs.Datos;
+using NeuroDocs.Services;
+
+namespace NeuroDocs.Tests;
+
+/// <summary>Importación del calendario a la base: sin duplicar, sin pisar y sin perder lo borrado.</summary>
+public class RegistroCitasTests : IDisposable
+{
+    private readonly CarpetaTemporal _carpeta = new();
+    private readonly BaseDatos _bd;
+    private readonly RegistroCitas _citas;
+    private readonly RegistroPacientes _pacientes;
+    private static readonly DateTime Ahora = new(2026, 11, 15, 12, 0, 0);
+
+    public RegistroCitasTests()
+    {
+        _bd = new BaseDatos(_carpeta.Archivo("neurodocs.db"));
+        _bd.Inicializar();
+        _citas = new RegistroCitas(_bd);
+        _pacientes = new RegistroPacientes(_bd);
+    }
+
+    public void Dispose() => _carpeta.Dispose();
+
+    private const string Laura = @"LAURA PEREZ RIOS\,48A\,CC 1234567890\,TEL:3000000000";
+    private const string Sofia = @"SOFIA MARTINEZ GOMEZ\,12A\,TI 1098765432";
+
+    private static string Evento(string uid, int dia, string titulo, int hora = 9, int minutos = 60) =>
+        $"UID:{uid}\nDTSTART;TZID=America/Bogota:202611{dia:00}T{hora:00}0000\n" +
+        $"DTEND;TZID=America/Bogota:202611{dia:00}T{hora + minutos / 60:00}{minutos % 60:00}00\nSUMMARY:{titulo}";
+
+    private static ResultadoCalendario Calendario(params string[] eventos) =>
+        LectorCalendario.LeerTexto("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+            string.Concat(eventos.Select(e => "BEGIN:VEVENT\r\n" + e.Replace("\n", "\r\n") + "\r\nEND:VEVENT\r\n")) + "END:VCALENDAR\r\n");
+
+    private ResumenImportacion Importar(ResultadoCalendario cal, bool simular = false) =>
+        _citas.Importar(cal, null, AutorCambio.Importacion, Ahora, simular);
+
+    [Fact]
+    public void PrimeraImportacion_CreaPacientesYCitas_LoPasadoNoQuedaPendiente()
+    {
+        var r = Importar(Calendario(Evento("a", 3, Laura), Evento("b", 20, Laura), Evento("c", 4, Sofia, minutos: 30)));
+
+        Assert.True(r.PrimeraImportacion);
+        Assert.Equal(3, r.Nuevas);
+        Assert.Equal(2, r.PacientesNuevos.Count);
+        var laura = _pacientes.ObtenerPorDocumento(new DocumentoIdentidad("CC", "1234567890"))!;
+        Assert.Equal("Laura Perez Rios", laura[ColumnasPaciente.Nombre]);
+        Assert.Equal("48 años", laura[ColumnasPaciente.Edad]);
+
+        var citas = _citas.DePaciente(laura.Id);
+        Assert.Equal(["NO_APLICA", "PENDIENTE"], citas.OrderBy(c => c.Inicio).Select(c => c.Evolucion));
+        Assert.Single(_citas.EvolucionesPendientes(new DateTime(2026, 11, 30)));
+    }
+
+    [Fact]
+    public void ReimportarIgual_NoDuplica()
+    {
+        var cal = Calendario(Evento("a", 3, Laura), Evento("b", 10, Laura));
+        Importar(cal);
+        var r = Importar(cal);
+
+        Assert.False(r.PrimeraImportacion);
+        Assert.Equal(0, r.Nuevas);
+        Assert.Equal(2, r.SinCambios);
+        Assert.Equal(2, _citas.Entre(new(2026, 11, 1), new(2026, 12, 1)).Count);
+    }
+
+    [Fact]
+    public void SegundaImportacion_LoNuevoPasadoSiQuedaPendiente()
+    {
+        Importar(Calendario(Evento("a", 3, Laura)));
+        Importar(Calendario(Evento("a", 3, Laura), Evento("b", 10, Laura)));
+
+        var b = _citas.Entre(new(2026, 11, 10), new(2026, 11, 11)).Single();
+        Assert.Equal("PENDIENTE", b.Evolucion);
+    }
+
+    [Fact]
+    public void MarcaYHora_SeActualizan()
+    {
+        Importar(Calendario(Evento("a", 3, Laura), Evento("b", 10, Laura)));
+        var r = Importar(Calendario(Evento("a", 3, "NO ASISTIO " + Laura), Evento("b", 10, Laura, hora: 14)));
+
+        Assert.Equal(2, r.Actualizadas);
+        var citas = _citas.Entre(new(2026, 11, 1), new(2026, 12, 1));
+        Assert.Equal(EstadoCita.NoAsistio, citas.Single(c => c.Uid == "a").EstadoCita);
+        Assert.Equal(14, citas.Single(c => c.Uid == "b").FechaInicio.Hour);
+    }
+
+    [Fact]
+    public void BorradaDelCalendario_QuedaEliminada_YSiVuelveSeRestaura()
+    {
+        Importar(Calendario(Evento("a", 3, Laura), Evento("b", 10, Laura), Evento("c", 17, Laura)));
+        var r1 = Importar(Calendario(Evento("a", 3, Laura), Evento("c", 17, Laura)));
+        Assert.Equal(1, r1.Eliminadas);
+        Assert.Empty(_citas.Entre(new(2026, 11, 10), new(2026, 11, 11))); // no se borra de la base: queda marcada
+
+        var r2 = Importar(Calendario(Evento("a", 3, Laura), Evento("b", 10, Laura), Evento("c", 17, Laura)));
+        Assert.Equal(1, r2.Restauradas);
+        Assert.Single(_citas.Entre(new(2026, 11, 10), new(2026, 11, 11)));
+    }
+
+    [Fact]
+    public void FueraDelRangoImportado_NoSeElimina()
+    {
+        Importar(Calendario(Evento("a", 3, Laura), Evento("b", 20, Laura)));
+        var r = Importar(Calendario(Evento("b", 20, Laura))); // el archivo nuevo empieza el 20: lo del 3 no se toca
+
+        Assert.Equal(0, r.Eliminadas);
+    }
+
+    [Fact]
+    public void VistaPrevia_NoGuardaNada()
+    {
+        var r = Importar(Calendario(Evento("a", 3, Laura)), simular: true);
+
+        Assert.Equal(1, r.Nuevas);
+        Assert.Single(r.PacientesNuevos);
+        Assert.Null(_pacientes.ObtenerPorDocumento(new DocumentoIdentidad("CC", "1234567890")));
+        Assert.True(Importar(Calendario(Evento("a", 3, Laura))).PrimeraImportacion);
+    }
+
+    [Fact]
+    public void PacienteExistente_ElTituloNoPisaEdadNiTelefono()
+    {
+        Importar(Calendario(Evento("a", 3, Laura)));
+        Importar(Calendario(Evento("a", 3, Laura), Evento("b", 10, @"LAURA PEREZ RIOS\,49A\,CC 1234567890\,TEL:3119999999")));
+
+        var laura = _pacientes.ObtenerPorDocumento(new DocumentoIdentidad("CC", "1234567890"))!;
+        Assert.Equal("48 años", laura[ColumnasPaciente.Edad]);
+        Assert.Equal("3000000000", laura[ColumnasPaciente.Telefonos]);
+    }
+
+    [Fact]
+    public void MarcarEvolucion_SaleDePendientes()
+    {
+        Importar(Calendario(Evento("b", 20, Laura)));
+        var cita = _citas.EvolucionesPendientes(new DateTime(2026, 11, 30)).Single();
+
+        _citas.MarcarEvolucion(cita.Id, EstadoEvolucion.Subida, AutorCambio.Usuario, new DateTime(2026, 11, 21));
+
+        Assert.Empty(_citas.EvolucionesPendientes(new DateTime(2026, 11, 30)));
+    }
+}
