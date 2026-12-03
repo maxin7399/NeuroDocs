@@ -92,6 +92,21 @@ public class HistoriaClinicaParserTests
     }
 
     [Fact]
+    public void VinetaDeFuenteSymbol_NoQuedaComoCuadro()
+    {
+        // Word guarda la viñeta de la fuente Symbol como U+F0B7 (uso privado): sin esa fuente se ve como un cuadro.
+        var lineas = new Lineas()
+            .Titulo("Impresión Diagnóstica")
+            .Texto(" F 067 Trastorno cognoscitivo leve")
+            .Texto(" Trastorno del ánimo")
+            .Texto("asociado.")
+            .Titulo("Recomendaciones")
+            .Lista;
+
+        Assert.Equal(["F 067 Trastorno cognoscitivo leve", "Trastorno del ánimo asociado."], _parser.Parse(lineas).Diagnosticos);
+    }
+
+    [Fact]
     public void SinImpresionDiagnostica_DevuelveListaVacia()
     {
         var lineas = new Lineas().Campo("Nombre: Paciente Uno").Titulo("Recomendaciones").Texto("Algo").Lista;

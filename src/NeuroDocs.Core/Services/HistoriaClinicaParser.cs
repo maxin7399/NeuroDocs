@@ -59,7 +59,7 @@ public sealed class HistoriaClinicaParser
                 if (!normalizado[etiquetaNorm.Length..].TrimStart().StartsWith(':')) continue;
 
                 campo = nombreCampo;
-                valor = text[(text.IndexOf(':') + 1)..].Trim();
+                valor = SinSimbolos(text[(text.IndexOf(':') + 1)..]);
                 return true;
             }
         }
@@ -88,20 +88,33 @@ public sealed class HistoriaClinicaParser
         for (int i = inicio; i < lines.Count && !lines[i].IsAllBold; i++)
         {
             string text = lines[i].Text.Trim();
-            if (text.StartsWith('•'))
+            if (EsVineta(text))
             {
-                items.Add(text.TrimStart('•').Trim());
+                items.Add(SinSimbolos(text[1..]));
             }
             else if (items.Count > 0)
             {
-                items[^1] += " " + text; // viñeta que continúa en la línea siguiente
+                items[^1] += " " + SinSimbolos(text); // viñeta que continúa en la línea siguiente
             }
             else
             {
-                items.Add(text);
+                items.Add(SinSimbolos(text));
             }
         }
 
-        return items;
+        return items.Where(t => t.Length > 0).ToList();
     }
+
+    /// <summary>
+    /// Viñeta al inicio de la línea: «•», «▪», «◦», «·» o un símbolo de fuente Symbol/Wingdings (Word las guarda en
+    /// el área de uso privado de Unicode, p. ej. U+F0B7, que sin esa fuente se ve como un cuadro).
+    /// </summary>
+    private static bool EsVineta(string texto) =>
+        texto.Length > 0 && (texto[0] is '•' or '▪' or '◦' or '·' or '■' or '●' || EsUsoPrivado(texto[0]));
+
+    private static bool EsUsoPrivado(char c) => c is >= '\uE000' and <= '\uF8FF';
+
+    /// <summary>Quita los símbolos de uso privado (cuadros en el plan) y los espacios que dejan.</summary>
+    private static string SinSimbolos(string texto) =>
+        Regex.Replace(new string(texto.Where(c => !EsUsoPrivado(c)).ToArray()), @"\s{2,}", " ").Trim();
 }

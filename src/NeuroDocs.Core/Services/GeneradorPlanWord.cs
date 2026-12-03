@@ -59,7 +59,9 @@ public sealed class GeneradorPlanWord
 
         // Imagen: alineada a la derecha, con poco espacio respecto a "Materiales" (120 twips = 6 pt)
         // para que el plan quepa en una sola página.
-        var parrafoImagen = CrearParrafoDerecha(materiales, espacioAntesTwips: 120);
+        // La imagen y las líneas del nombre van juntas («conservar con el siguiente»): si la lista de funciones
+        // empuja el nombre a otra página, Word pasa también la firma, en vez de dejarla sola al final.
+        var parrafoImagen = CrearParrafoDerecha(materiales, espacioAntesTwips: 120, conservarConSiguiente: firma.Lineas.Count > 0);
         parrafoImagen.Append(new Run(CrearDibujo(
             relacionId,
             (long)(firma.AnchoPt * EscalaFirma * EmuPorPunto),
@@ -70,22 +72,25 @@ public sealed class GeneradorPlanWord
 
         // Nombre, título y registro: misma fuente y tamaño que "Materiales:", en negrita.
         var formatoBase = materiales.Elements<Run>().FirstOrDefault()?.RunProperties;
-        foreach (var linea in firma.Lineas)
+        for (int i = 0; i < firma.Lineas.Count; i++)
         {
+            string linea = firma.Lineas[i];
             var propiedades = formatoBase?.CloneNode(true) as RunProperties ?? new RunProperties();
             propiedades.Bold = new Bold();
             propiedades.BoldComplexScript = new BoldComplexScript();
 
-            var parrafo = CrearParrafoDerecha(materiales, espacioAntesTwips: 0);
+            var parrafo = CrearParrafoDerecha(materiales, espacioAntesTwips: 0, conservarConSiguiente: i < firma.Lineas.Count - 1);
             parrafo.Append(new Run(propiedades, new Text(linea) { Space = SpaceProcessingModeValues.Preserve }));
             ultimo = ultimo.InsertAfterSelf(parrafo);
         }
     }
 
     /// <summary>Párrafo alineado a la derecha que hereda el estilo del párrafo de referencia.</summary>
-    private static Paragraph CrearParrafoDerecha(Paragraph referencia, int espacioAntesTwips)
+    private static Paragraph CrearParrafoDerecha(Paragraph referencia, int espacioAntesTwips, bool conservarConSiguiente = false)
     {
         var pPr = referencia.ParagraphProperties?.CloneNode(true) as ParagraphProperties ?? new ParagraphProperties();
+        pPr.KeepNext = conservarConSiguiente ? new KeepNext() : null;
+        pPr.KeepLines = new KeepLines();
         pPr.NumberingProperties = null;
         pPr.Indentation = null;
         pPr.Justification = new Justification { Val = JustificationValues.Right };
