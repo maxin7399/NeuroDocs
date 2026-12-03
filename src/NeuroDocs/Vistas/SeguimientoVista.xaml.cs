@@ -93,6 +93,12 @@ public partial class SeguimientoVista : UserControl
         MostrarLista();
     }
 
+    private void Listados_Click(object sender, RoutedEventArgs e)
+    {
+        if (_entorno is null) return;
+        new ListadosWindow(_entorno, _mes) { Owner = Window.GetWindow(this) }.ShowDialog();
+    }
+
     private void MesAnterior_Click(object sender, RoutedEventArgs e) { _mes = _mes.AddMonths(-1); _elegido = null; Recargar(); }
     private void MesSiguiente_Click(object sender, RoutedEventArgs e) { _mes = _mes.AddMonths(1); _elegido = null; Recargar(); }
 

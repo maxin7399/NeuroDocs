@@ -41,4 +41,25 @@ public static class AfectacionSevera
     }
 
     public static bool EsSevera(string? codigo, IEnumerable<Grupo>? grupos = null) => Clasificar(codigo, grupos) is not null;
+
+    /// <summary>
+    /// Lista guardada en <c>parametros</c>: un grupo por línea, «prefijo | nombre» (el nombre es opcional).
+    /// Sin texto, o sin ningún código válido, vale la lista por defecto.
+    /// </summary>
+    public static IReadOnlyList<Grupo> Leer(string? texto)
+    {
+        var grupos = (texto ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(linea =>
+            {
+                var partes = linea.Split('|', 2, StringSplitOptions.TrimEntries);
+                string prefijo = new string(partes[0].Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+                return System.Text.RegularExpressions.Regex.IsMatch(prefijo, "^[A-Z][0-9]{1,3}[0-9X]?$")
+                    ? new Grupo(prefijo, partes.Length > 1 && partes[1].Length > 0 ? partes[1] : Cie10.Descripcion(prefijo) ?? prefijo)
+                    : null;
+            })
+            .OfType<Grupo>().ToList();
+        return grupos.Count == 0 ? PorDefecto : grupos;
+    }
+
+    public static string Escribir(IEnumerable<Grupo> grupos) => string.Join("\n", grupos.Select(g => $"{g.Prefijo} | {g.Nombre}"));
 }

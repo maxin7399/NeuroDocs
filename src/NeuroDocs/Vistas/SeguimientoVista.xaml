@@ -36,6 +36,13 @@
                             <TextBlock Text="Copiar relación"/>
                         </StackPanel>
                     </Button>
+                    <Button Padding="12,6" Margin="6,0,0,4" Click="Listados_Click"
+                            ToolTip="Egresos e ingresos, activos, menores, afectación severa, por diagnóstico y por modalidad; copiar o guardar en Excel">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource IconoStyle}" FontSize="12" Text="&#xE9D5;" Margin="0,0,6,0"/>
+                            <TextBlock Text="Listados…"/>
+                        </StackPanel>
+                    </Button>
                     <Button Padding="12,6" Margin="6,0,0,4" Click="BorrarMes_Click" Foreground="{StaticResource AvisoErrorIconoBrush}"
                             ToolTip="Borra de la base las citas, órdenes y registros del mes elegido (pide la contraseña)">
                         <StackPanel Orientation="Horizontal">

@@ -40,6 +40,9 @@ public sealed class Parametros(BaseDatos baseDatos)
         tx.Commit();
     }
 
+    /// <summary>Diagnósticos de afectación severa: los de Configuración o, si no hay, los de por defecto.</summary>
+    public IReadOnlyList<Services.AfectacionSevera.Grupo> GruposSeveros() => Services.AfectacionSevera.Leer(Obtener(AfectacionSevera));
+
     /// <summary>Valor en pesos del copago de un mes («11.5» → 53.300); 0 si es exento o no se conoce.</summary>
     public decimal ValorCopago(string? tipoCopago) =>
         tipoCopago is null or "EXENTO" ? 0 : ObtenerNumero(Copago(tipoCopago), 0);
