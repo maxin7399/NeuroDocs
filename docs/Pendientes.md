@@ -1,10 +1,10 @@
 # Pendientes de NeuroDocs
 
-Estado al 3 de diciembre de 2026: **versión 1.6.0 publicada** (fase 2 completa: seguimiento del mes desde el calendario, asistencia y evoluciones, copago, congelar y abandono, alta y ciclos, listados en Excel, borrar un mes). Siguiente: que el profesional la pruebe con diciembre y la fase 3 (cuenta de cobro). Planes: [fase 2](Plan-Fase2-Seguimiento.md), [fase 1](Plan-Fase1-BaseDeDatos.md).
+Estado al 3 de diciembre de 2026: **versión 1.6.1 publicada** (fase 2 completa más la firma del plan junto al nombre y el diagnóstico sin el cuadro de la viñeta Symbol: seguimiento del mes desde el calendario, asistencia y evoluciones, copago, congelar y abandono, alta y ciclos, listados en Excel, borrar un mes). Siguiente: que el profesional la pruebe con diciembre y la fase 3 (cuenta de cobro). Planes: [fase 2](Plan-Fase2-Seguimiento.md), [fase 1](Plan-Fase1-BaseDeDatos.md).
 
-## 1. Entrega de la 1.6.0
+## 1. Entrega de la 1.6.1
 
-- [ ] Entregar `publish/NeuroDocs-1.6.0.zip` (reemplaza la carpeta de la 1.5.x; la base se actualiza sola al abrir y antes guarda una copia).
+- [ ] Entregar `publish/NeuroDocs-1.6.1.zip` (reemplaza la carpeta de la 1.5.x; la base se actualiza sola al abrir y antes guarda una copia).
 - [ ] Que importe el calendario y el Excel de diciembre y compare el cobro con el suyo.
 - [ ] Revisar con él el listado de egresos e ingresos y la lista de afectación severa (Configuración).
 - [ ] Confirmar el criterio de egreso: al cumplir los meses autorizados o con el alta; el abandono también sale como egreso.
