@@ -106,6 +106,25 @@ public class BaseDatosTests : IDisposable
     }
 
     [Fact]
+    public void BaseDeLa152_SeActualizaConElSeguimiento()
+    {
+        // La 1.5.2 solo tenía la migración 001: al abrirla, la 1.6.0 agrega citas, meses, parámetros y abandono.
+        var bd = NuevaBase();
+        bd.Inicializar(Migracion.Incrustadas.Take(1).ToList());
+        using (var c = bd.Abrir()) CrearPaciente(c);
+
+        var inicio = bd.Inicializar();
+
+        Assert.True(inicio.Migro);
+        Assert.Equal(Migracion.Incrustadas.Count, inicio.VersionActual);
+        using var c2 = bd.Abrir();
+        Assert.Equal(1, c2.ExecuteScalar<int>("SELECT COUNT(*) FROM pacientes;"));
+        Assert.Equal("13902", c2.ExecuteScalar<string>("SELECT valor FROM parametros WHERE clave = 'valor_sesion';"));
+        Assert.Equal(0, c2.ExecuteScalar<int>("SELECT COUNT(*) FROM meses_paciente WHERE abandono = 1;"));
+        Assert.Equal(0, new ServicioSeguimiento(bd).Calcular(new DateOnly(2026, 12, 1), DateTime.Now).Pacientes.Count);
+    }
+
+    [Fact]
     public void MigracionNueva_CopiaLaBaseAntesYConservaLosDatos()
     {
         var bd = NuevaBase();

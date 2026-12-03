@@ -165,7 +165,13 @@ Después (mismo día), con las respuestas del profesional:
 - **Asistencia marcada en la app**: tocar una cita (círculo de la lista o fila del panel) abre un menú: asistió, no asistió, cancelada o «como diga el calendario». `RegistroCitas.MarcarAsistencia` guarda el estado y agrega `estado` a `citas.campos_editados`, así que reimportar no lo pisa; si el calendario cambia su marca y contradice lo marcado, la importación lo avisa y lo deja. «Asistió» marcado cuenta aunque la hora no haya pasado; las canceladas se ven («–») pero no cuentan.
 - **Confirmaciones**: confirmación en lo que no tiene vuelta atrás y «Deshacer» en los cambios rápidos del seguimiento. «Borrar mes…» (`BorradoMes`) y abrir WhatsApp piden la contraseña de acceso (`ConfirmacionContrasena`); borrar avisa si hay copia de seguridad y ofrece hacer una antes.
 
-Falta: alta y ciclos (paso 6), listados y exportación (paso 7), aviso de evoluciones al abrir (paso 5) y la versión 1.6.0.
+Completado el 3 de diciembre de 2026 (versión 1.6.0):
+
+- **Aviso de evoluciones** (paso 5): al abrir, al desbloquear y cada día nuevo con la app abierta, la barra dice cuántas evoluciones faltan y desde cuándo; «Ver» abre Seguimiento en el mes de la más antigua con «Por atender».
+- **Ciclos y alta** (paso 6): `CicloTratamiento` calcula el ciclo desde las citas (sin guardarlo): mes del ciclo sin congelados (sumando los meses desde la fecha de inicio de la ficha si es anterior al calendario importado), meses autorizados de la orden más reciente, egreso al cumplirlos o por alta. Ingreso = mes de la sesión del plan, o el primero de un ciclo nuevo tras un alta. `RegistroCiclos` guarda solo las altas (tabla `ciclos`); el detalle del mes tiene «Tratamiento» con «Dar de alta…» (fecha de la última cita, con deshacer) y «Quitar el alta». Observación automática del congelado en el mes congelado y en el siguiente. Borrar un mes también borra sus altas.
+- **Ficha**: pestaña «Citas» por mes (ciclo, asistencia, días) con «Ver en Seguimiento».
+- **Listados** (paso 7): `ListadosMes` (egresos e ingresos con las columnas del centro, activos, menores, afectación severa, por CIE-10, por modalidad); ventana «Listados…» con vista previa, «Copiar» (tabulaciones) y «Guardar en Excel» (ClosedXML). Word y PDF quedan para la fase 3 si los pide.
+- **Configuración**: valor de la sesión, sesiones por defecto, valores del copago y lista de diagnósticos severos (`parametros`).
 
 ## Pendiente de confirmar (no bloquea)
 
