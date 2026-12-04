@@ -325,6 +325,9 @@ public sealed class ImportadorCarpeta(Entorno entorno)
                     {
                         var r = entorno.Ordenes.Registrar(paciente.Id, orden, d.Datos.Mes, AutorCambio.Importacion, documentoId);
                         if (r.Estado == EstadoOrden.Registrada) ordenes++;
+                        if (r.Reemplaza is { } anterior)
+                            avisos.Add($"{paciente.Nombre}: la orden {orden.NumeroOrden ?? "nueva"} («{d.RutaRelativa}») reemplaza a la orden " +
+                                       $"{anterior} de {FormatoFecha.MesAnio(d.Datos.Mes).ToLowerInvariant()}, que queda como historial.");
                         else if (r.Estado == EstadoOrden.Repetida) avisos.Add(AvisoOrdenRepetida(paciente, d, r));
                     }
                 }
@@ -369,28 +372,12 @@ public sealed class ImportadorCarpeta(Entorno entorno)
         if (igual is not null) return igual.Id;
 
         string mes = MesDeOrden.Clave(d.Datos.Mes);
-        var relativas = entorno.Documentos.CopiarAlExpediente(d.Rutas, paciente, mes, NombreCanonico(paciente, d.Datos));
+        string? historia = d.Datos.Clase == ClaseDocumento.Ecc ? TipoHistoria.DesdeArchivo(d.RutaPdf ?? d.Rutas[0], d.RutaRelativa) : null;
+        var relativas = entorno.Documentos.CopiarAlExpediente(d.Rutas, paciente, mes,
+            entorno.Nombres.Nombre(d.Datos.Clase, paciente, mes, d.Datos.Fecha, historia));
         string? pdf = relativas.FirstOrDefault(r => r.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase));
         string? docx = relativas.FirstOrDefault(r => r.EndsWith(".docx", StringComparison.OrdinalIgnoreCase));
         return entorno.RegistroDocumentos.Registrar(paciente.Id, d.Datos.Clase, mes, pdf, docx, huellas[0], AutorCambio.Importacion,
-                                                    fechaDocumento: d.Datos.Fecha, nombreOriginal: d.RutaRelativa);
-    }
-
-    /// <summary>"LauraMarcelaPérezRíosECC", "…OrdenCobroDiciembre2026", "…PlanRehaDiciembre2026" (como los que genera la app).</summary>
-    public static string NombreCanonico(Paciente paciente, DocumentoReconocido datos)
-    {
-        string nombre = CarpetaDocumentos.NombreCompacto(paciente.Nombre);
-        string mes = FormatoFecha.NombreMes(datos.Mes.Month) + datos.Mes.Year;
-        return datos.Clase switch
-        {
-            ClaseDocumento.Ecc => nombre + "ECC",
-            ClaseDocumento.Cups => nombre + "CUPS" + mes,
-            ClaseDocumento.OrdenCobro => nombre + "OrdenCobro" + mes,
-            ClaseDocumento.Plan => nombre + "PlanReha" + mes,
-            // El informe final lleva «EVM», como el mensual (decisión del profesional, 3 de diciembre de 2026).
-            ClaseDocumento.Evolucion or ClaseDocumento.Final => nombre + "EVM" + mes,
-            ClaseDocumento.Consentimiento => nombre + "ConsentimientoInformado",
-            _ => nombre + "InformePruebas",
-        };
+                                                    fechaDocumento: d.Datos.Fecha, nombreOriginal: d.RutaRelativa, subtipo: historia);
     }
 }

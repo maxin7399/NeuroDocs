@@ -43,7 +43,7 @@ public class ConsentimientoTests : IDisposable
         var documentos = despues.RegistroDocumentos.DePaciente(pacienteId);
         var ci = documentos.Single(d => d.Id == documentoId);
         Assert.Equal("CONSENTIMIENTO", ci.Tipo);
-        Assert.EndsWith("LauraPérezRíosConsentimientoInformado.pdf", ci.RutaPdf);
+        Assert.EndsWith("LauraPérezRíosConsentimiento.pdf", ci.RutaPdf);
         Assert.True(despues.Documentos.Existe(ci.RutaPdf));
         Assert.Equal("EXAMEN", documentos.Single(d => d.Id == examenId).Tipo);
     }

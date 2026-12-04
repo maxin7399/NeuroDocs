@@ -126,7 +126,7 @@ public sealed class UsoOrdenes(BaseDatos baseDatos, CarpetaDocumentos carpeta)
     }
 
     /// <summary>
-    /// El PDF (y su Word) de la orden pasa a la carpeta y al nombre del mes en que se usa: «…OrdenCobroDiciembre2026».
+    /// El PDF (y su Word) de la orden pasa a la carpeta y al nombre del mes en que se usa: según su estándar («…OrdRehaDiciembre2026»).
     /// Si no se puede (archivo abierto, carpeta sin permiso), queda como estaba: la base ya tiene el mes correcto.
     /// </summary>
     private void RenombrarArchivo(long ordenId, AutorCambio autor)
@@ -139,8 +139,7 @@ public sealed class UsoOrdenes(BaseDatos baseDatos, CarpetaDocumentos carpeta)
         if (doc is not { } d || paciente is null) return;
 
         var actuales = new[] { d.RutaPdf, d.RutaDocx }.Where(r => r is not null && carpeta.Existe(r)).Cast<string>().ToList();
-        string nombre = CarpetaDocumentos.NombreCompacto(paciente.Nombre) + "OrdenCobro" +
-                        FormatoFecha.NombreMes(MesDeOrden.DesdeClave(clave).Month) + clave[..4];
+        string nombre = new EstandaresNombre(baseDatos).Nombre(ClaseDocumento.OrdenCobro, paciente, clave, orden.FechaOrden);
         try
         {
             if (actuales.Count > 0)

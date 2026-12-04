@@ -56,6 +56,10 @@ public partial class SeguimientoVista : UserControl
         if (r.CopagosPendientes > 0) Etiqueta($"{r.CopagosPendientes} copago(s) pendiente(s)", aviso: true);
         int evoluciones = _entorno.Citas.EvolucionesPendientes(DateTime.Now).Count;
         if (evoluciones > 0) Etiqueta($"{evoluciones} evolución(es) sin subir", aviso: true);
+        if (r.SinConsentimiento is { Count: > 0 } sinCi)
+            Etiqueta($"{sinCi.Count} sin consentimiento", aviso: true,
+                     ayuda: "Sin consentimiento informado (ni el documento en el expediente ni la casilla CI del Excel):\n" +
+                            string.Join("\n", sinCi.Take(25).Select(p => p.Nombre)) + (sinCi.Count > 25 ? $"\n… y {sinCi.Count - 25} más" : ""));
         int sinMarcar = r.Pacientes.Sum(p => p.Resultado.SinMarcar);
         if (sinMarcar > 0) Etiqueta($"{sinMarcar} cita(s) pasada(s) sin marcar", aviso: true);
         int porRevisar = r.Pacientes.Sum(p => p.Resultado.PorRevisar);
@@ -76,9 +80,10 @@ public partial class SeguimientoVista : UserControl
         MostrarLista();
     }
 
-    private void Etiqueta(string texto, bool destacada = false, bool aviso = false)
+    private void Etiqueta(string texto, bool destacada = false, bool aviso = false, string? ayuda = null)
     {
         var borde = new Border { Style = (Style)FindResource("EtiquetaStyle"), Margin = new Thickness(0, 0, 6, 4), Padding = new Thickness(10, 2, 10, 2) };
+        if (ayuda is not null) borde.ToolTip = ayuda;
         if (destacada) { borde.Background = Pincel("AcentoSuaveBrush"); borde.BorderBrush = Pincel("AcentoBrush"); }
         if (aviso) { borde.Background = Pincel("AvisoAdvertenciaFondoBrush"); borde.BorderBrush = Pincel("AvisoAdvertenciaFondoBrush"); }
         borde.Child = new TextBlock
@@ -264,7 +269,37 @@ public partial class SeguimientoVista : UserControl
             Cambiar((en, _) => en.Citas.MarcarAsistencia(casilla.CitaId, null, AutorCambio.Usuario), "La cita quedó sin marcar.", Deshacer);
         };
         menu.Items.Add(quitar);
+        menu.Items.Add(new Separator());
+        var reprogramar = new MenuItem { Header = "Reprogramar o mover…" };
+        reprogramar.Click += (_, _) => Reprogramar(antes);
+        menu.Items.Add(reprogramar);
         menu.IsOpen = true;
+    }
+
+    /// <summary>
+    /// Otro día, hora o duración para la sesión, viendo la agenda de ese día. El aviso trae «Deshacer», que también
+    /// devuelve las otras sesiones que se movieron para hacerle espacio.
+    /// </summary>
+    private void Reprogramar(Cita antes)
+    {
+        if (_entorno is not { } entorno) return;
+        string paciente = _elegido?.PacienteId == antes.PacienteId ? _elegido.Nombre : entorno.Pacientes.Obtener(antes.PacienteId)?.Nombre ?? "";
+        var ventana = new ReprogramarCitaWindow(entorno, antes, paciente) { Owner = Window.GetWindow(this) };
+        bool guardar = ventana.ShowDialog() == true;
+        var otras = ventana.OtrasMovidas;
+        if (!guardar && otras.Count == 0) return;
+
+        void Deshacer(Entorno en, long _)
+        {
+            if (guardar) en.Citas.RestaurarHorario(antes, AutorCambio.Usuario);
+            foreach (var otra in Enumerable.Reverse(otras)) en.Citas.RestaurarHorario(otra, AutorCambio.Usuario);
+        }
+        string extra = otras.Count switch { 0 => "", 1 => " También se movió otra sesión.", _ => $" También se movieron {otras.Count} sesiones más." };
+        string aviso = guardar
+            ? $"Sesión movida al {ventana.Inicio.ToString("dddd d 'de' MMMM, h:mm tt", Colombia)} ({ventana.Minutos} min).{extra}"
+            : otras.Count == 1 ? "Se movió otra sesión (esta quedó igual)." : $"Se movieron {otras.Count} sesiones (esta quedó igual).";
+        Cambiar((en, _) => { if (guardar) en.Citas.Reprogramar(antes.Id, ventana.Inicio, ventana.Minutos, AutorCambio.Usuario); },
+                aviso, Deshacer);
     }
 
     private void BuscarBox_TextChanged(object sender, TextChangedEventArgs e) => MostrarLista();
@@ -411,6 +446,7 @@ public partial class SeguimientoVista : UserControl
     {
         string mesVisto = FormatoFecha.MesAnio(_mes).ToLower(Colombia);
         OrdenAvisoBorder.Visibility = Visibility.Collapsed;
+        CopiarOrdenButton.Visibility = p.Orden?.Numero is null ? Visibility.Collapsed : Visibility.Visible;
         if (p.Orden is { } o)
         {
             string expedida = o.Expedicion is { } f ? $", expedida el {f:dd/MM/yyyy}" : "";
@@ -541,7 +577,8 @@ public partial class SeguimientoVista : UserControl
         {
             string clave = MesDeOrden.Clave(mes);
             bool cobro = orden.Tipo == TipoOrden.OrdenCobro;
-            string nombre = CarpetaDocumentos.NombreCompacto(paciente.Nombre) + (cobro ? "OrdenCobro" : "CUPS") + FormatoFecha.NombreMes(mes.Month) + mes.Year;
+            string nombre = entorno.Nombres.Nombre(cobro ? ClaseDocumento.OrdenCobro : ClaseDocumento.Cups, paciente, clave,
+                                                   orden.FechaOrden?.ToString("yyyy-MM-dd"));
             var relativa = entorno.Documentos.CopiarAlExpediente([ruta], paciente, clave, nombre)[0];
             long documentoId = entorno.RegistroDocumentos.Registrar(paciente.Id, cobro ? ClaseDocumento.OrdenCobro : ClaseDocumento.Cups, clave,
                 relativa, null, CarpetaDocumentos.Sha256(ruta), AutorCambio.Usuario,
@@ -588,6 +625,8 @@ public partial class SeguimientoVista : UserControl
     }
 
     private void CopiarNombre_Click(object sender, RoutedEventArgs e) => Copiar(_elegido?.Nombre, "Nombre copiado.");
+
+    private void CopiarOrden_Click(object sender, RoutedEventArgs e) => Copiar(_elegido?.Orden?.Numero, "Número de orden copiado.");
 
     private void CopiarDocumento_Click(object sender, RoutedEventArgs e) =>
         Copiar(_elegido is null ? null : DocumentoIdentidad.SoloDigitos(_elegido.Documento), "Número de documento copiado.");
@@ -909,17 +948,59 @@ public partial class SeguimientoVista : UserControl
         finally { Mouse_Espera(false); }
     }
 
+    /// <summary>
+    /// La hoja a importar y su mes: la del mes que se está viendo si la hay; si no, se pregunta entre las hojas que dicen
+    /// su mes; si ninguna lo dice, se pregunta el mes de la primera. Null si se cancela.
+    /// </summary>
+    private (string Hoja, DateOnly Mes)? ElegirHojaExcel(IReadOnlyList<ImportadorExcelSeguimiento.Hoja> hojas)
+    {
+        var owner = Window.GetWindow(this);
+        string visto = FormatoFecha.MesAnio(_mes).ToLower(Colombia);
+        if (hojas.FirstOrDefault(h => h.Mes == _mes) is { } delMes) return (delMes.Nombre, _mes);
+
+        var conMes = hojas.Where(h => h.Mes is not null).ToList();
+        if (conMes.Count > 0)
+        {
+            var meses = conMes.Select(h => h.Mes!.Value).Distinct().OrderBy(m => m).ToList();
+            string lista = string.Join(", ", conMes.Select(h => $"«{h.Nombre}»"));
+            if (ElegirMesWindow.Pedir(owner, "¿Qué mes importar?",
+                    $"El Excel no tiene hoja de {visto} (estás viendo ese mes). Tiene: {lista}. " +
+                    "Elige cuál importar: se importa en su propio mes, no en el que estás viendo.",
+                    meses, meses[^1], "Importar ese mes") is not { } elegido)
+                return null;
+            return (conMes.First(h => h.Mes == elegido).Nombre, elegido);
+        }
+
+        var opciones = Enumerable.Range(-3, 7).Select(i => _mes.AddMonths(i)).ToList();
+        if (ElegirMesWindow.Pedir(owner, "¿De qué mes es este Excel?",
+                $"La hoja «{hojas[0].Nombre}» no dice de qué mes es. Elige el mes de sus asistencias (S1–S5): " +
+                "las marcas se asignan a las citas de ese mes.", opciones, _mes, "Importar ese mes") is not { } mesElegido)
+            return null;
+        return (hojas[0].Nombre, mesElegido);
+    }
+
     private async void ImportarExcel_Click(object sender, RoutedEventArgs e)
     {
         if (_entorno is not { } entorno) return;
         var dialogo = new OpenFileDialog
         {
-            Title = $"Elegir el Excel de seguimiento (se lee la hoja de {FormatoFecha.MesAnio(_mes).ToLower(Colombia)})",
+            Title = "Elegir el Excel de seguimiento",
             Filter = "Excel (*.xlsx)|*.xlsx",
         };
         if (dialogo.ShowDialog(Window.GetWindow(this)) != true) return;
         string ruta = dialogo.FileName;
-        var mes = _mes;
+
+        // El mes sale de la hoja (su nombre, «DICIEMBRE»), no del mes que se está viendo ni del nombre del archivo.
+        IReadOnlyList<ImportadorExcelSeguimiento.Hoja> hojas;
+        try { hojas = ImportadorExcelSeguimiento.Hojas(ruta, _mes); }
+        catch (Exception ex)
+        {
+            Avisar?.Invoke(NivelAviso.Error, $"No se pudo leer el Excel (¿está abierto en Excel?): {ex.Message}");
+            return;
+        }
+        if (hojas.Count == 0) return;
+        if (ElegirHojaExcel(hojas) is not { } elegida) return;
+        var (hoja, mes) = elegida;
 
         IReadOnlyList<FilaExcelSeguimiento> filas;
         ResumenExcel previa;
@@ -927,7 +1008,7 @@ public partial class SeguimientoVista : UserControl
         try
         {
             Mouse_Espera(true);
-            filas = await Task.Run(() => ImportadorExcelSeguimiento.Leer(ruta, mes, avisos));
+            filas = await Task.Run(() => ImportadorExcelSeguimiento.Leer(ruta, hoja, avisos));
             previa = await Task.Run(() => new ImportadorExcelSeguimiento(entorno.BaseDatos).Importar(filas, mes, AutorCambio.Usuario, avisos, simular: true));
         }
         catch (Exception ex)
@@ -938,7 +1019,7 @@ public partial class SeguimientoVista : UserControl
         finally { Mouse_Espera(false); }
 
         var sb = new StringBuilder();
-        sb.AppendLine($"Mes: {FormatoFecha.MesAnio(mes)}. Las casillas S1–S5 marcan la asistencia de las citas del mes, en orden. " +
+        sb.AppendLine($"Hoja «{hoja}» → {FormatoFecha.MesAnio(mes)}. Las casillas S1–S5 marcan la asistencia de las citas del mes, en orden. " +
                       "Si el Excel no coincide con lo marcado en la app o con el calendario, esa cita queda por revisar: no se cambia sin preguntarte.");
         sb.AppendLine();
         sb.AppendLine(previa.Texto());
@@ -949,6 +1030,7 @@ public partial class SeguimientoVista : UserControl
         try
         {
             var hecho = new ImportadorExcelSeguimiento(entorno.BaseDatos).Importar(filas, mes, AutorCambio.Usuario, avisos);
+            if (mes != _mes) { _mes = mes; _elegido = null; } // se muestra el mes importado
             Recargar();
             Avisar?.Invoke(hecho.AsistenciasPorRevisar > 0 ? NivelAviso.Advertencia : NivelAviso.Exito, "Excel importado: " + hecho.Texto());
             RevisarDiferencias(hecho.Diferencias);

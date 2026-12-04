@@ -43,6 +43,28 @@ public partial class ConfiguracionWindow : Window
 
         InicializarDocumentosYCopias();
         InicializarParametros();
+        MostrarEstandares();
+    }
+
+    // ───────────── Nombres de los archivos ─────────────
+
+    private void MostrarEstandares()
+    {
+        int personalizados = PlantillaNombre.Tipos.Count(t => !_entorno.Nombres.EsPredeterminada(t));
+        string ejemplo = PlantillaNombre.Aplicar(_entorno.Nombres.Plantilla(TipoArchivo.OrdenCobro), PlantillaNombre.Ejemplo);
+        EstandaresText.Text = (personalizados == 0 ? "Los predeterminados" : $"{personalizados} personalizado(s)") +
+                              $". Por ejemplo, la orden de cobro: «{ejemplo}.pdf».";
+    }
+
+    /// <summary>Cambiar un estándar renombra los archivos guardados: se pide la contraseña siempre.</summary>
+    private void PersonalizarNombres_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Vistas.ConfirmacionContrasena.Pedir("Personalizar los nombres de los archivos",
+                "Vas a cambiar cómo se llaman los archivos que guarda la app. Al guardar un estándar nuevo, los archivos ya " +
+                "guardados de ese tipo se renombran.", "Continuar", peligro: false, out _))
+            return;
+        new Vistas.EstandaresNombreWindow(_entorno) { Owner = this }.ShowDialog();
+        MostrarEstandares();
     }
 
     // ───────────── Seguimiento y cobro (tabla parametros de la base en uso) ─────────────

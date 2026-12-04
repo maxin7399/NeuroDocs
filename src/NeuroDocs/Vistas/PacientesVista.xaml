@@ -205,12 +205,21 @@
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" MinWidth="150"/>
                                                         <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel>
                                                         <TextBlock Text="{Binding Mes}" FontWeight="SemiBold"/>
                                                         <TextBlock Text="{Binding Tipo}" Style="{StaticResource TextoSecundarioStyle}"/>
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="1" Text="{Binding Detalle}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                    <Button Grid.Column="2" Style="{StaticResource BotonEnlaceStyle}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                                            Click="CopiarNumeroOrden_Click" Visibility="{Binding VisibilidadCopiar}"
+                                                            ToolTip="Copiar el número de la orden" AutomationProperties.Name="Copiar el número de la orden">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Style="{StaticResource IconoStyle}" FontSize="12" Text="&#xE8C8;" Margin="0,0,4,0"/>
+                                                            <TextBlock Text="Copiar n.º" FontSize="12"/>
+                                                        </StackPanel>
+                                                    </Button>
                                                 </Grid>
                                             </Border>
                                         </DataTemplate>

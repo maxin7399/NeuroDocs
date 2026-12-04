@@ -410,6 +410,7 @@ public partial class ImportarCarpetaWindow : Window
                 { YaEstaba: true } => ("Ya estaba", "Este archivo ya está en el expediente del paciente.", "TextoSecundarioBrush"),
                 { Orden.Estado: EstadoOrden.Repetida } => ("Orden repetida", d.Orden!.Mensaje, "AvisoErrorIconoBrush"),
                 { Orden.Estado: EstadoOrden.YaRegistrada } => ("Nuevo · orden ya registrada", d.Orden!.Mensaje, "EnlaceBrush"),
+                { Orden.Reemplaza: not null } => ("Nuevo · reemplaza otra orden", d.Orden!.Mensaje, "AvisoAdvertenciaIconoBrush"),
                 { Rutas.Count: 2 } => ("Nuevo · PDF y Word", null, "EnlaceBrush"),
                 _ => ("Nuevo", null, "EnlaceBrush"),
             };

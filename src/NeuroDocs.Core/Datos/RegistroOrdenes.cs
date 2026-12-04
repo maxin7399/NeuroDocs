@@ -14,7 +14,8 @@ public enum EstadoOrden
     Repetida,
 }
 
-public sealed record ResultadoOrden(EstadoOrden Estado, long? OrdenId, string Mensaje);
+/// <param name="Reemplaza">Número de la orden de cobro del mismo mes que pasa (o pasaría) a historial.</param>
+public sealed record ResultadoOrden(EstadoOrden Estado, long? OrdenId, string Mensaje, string? Reemplaza = null);
 
 /// <param name="Mes">Mes en que se usa («AAAA-MM»).</param>
 /// <param name="MesOriginal">El mes que tenía al registrarla, si después se usó en otro (orden sin usar que se pasó).</param>
@@ -60,8 +61,24 @@ public sealed class RegistroOrdenes(BaseDatos baseDatos)
 
         using var c = baseDatos.Abrir();
         var previa = Previa(c, null, numero);
-        return Evaluar(previa, pacienteId, claveMes, numero) ?? new ResultadoOrden(EstadoOrden.Registrada, null, "");
+        if (Evaluar(previa, pacienteId, claveMes, numero) is { } evaluada) return evaluada;
+        if (orden.Tipo == TipoOrden.OrdenCobro && pacienteId is { } pid && claveMes is not null
+            && ActivaDelMes(c, pid, claveMes) is { } otra)
+        {
+            string numeroOtra = otra.Numero ?? "sin número";
+            return new ResultadoOrden(EstadoOrden.Registrada, null,
+                $"Reemplaza a la orden {numeroOtra} de {MesLegible(claveMes)}, que quedará como historial.", numeroOtra);
+        }
+        return new ResultadoOrden(EstadoOrden.Registrada, null, "");
     }
+
+    /// <summary>La orden de cobro vigente (no historial) de ese paciente y mes, si la hay.</summary>
+    private static (long Id, string? Numero)? ActivaDelMes(System.Data.IDbConnection c, long pacienteId, string claveMes) =>
+        c.Query<(long Id, string? Numero)>("""
+            SELECT id, numero FROM ordenes
+            WHERE paciente_id = @pacienteId AND tipo = 'COBRO' AND mes = @claveMes AND historial = 0
+            ORDER BY id DESC LIMIT 1;
+            """, new { pacienteId, claveMes }).Cast<(long Id, string? Numero)?>().FirstOrDefault();
 
     private static DateOnly? MesDe(DatosOrden orden, DateOnly? mes) =>
         mes ?? (orden.Tipo == TipoOrden.OrdenCobro && orden.FechaOrden is { } fecha ? MesDeOrden.Proponer(fecha) : null);
@@ -148,7 +165,8 @@ public sealed class RegistroOrdenes(BaseDatos baseDatos)
         tx.Commit();
         if (reemplazada is not null)
             return new ResultadoOrden(EstadoOrden.Registrada, nuevaId,
-                $"Orden {orden.NumeroOrden ?? ""} registrada para {MesLegible(claveMes!)}. La orden {reemplazada} de ese mes queda como historial.".Replace("Orden  ", "Orden "));
+                $"Orden {orden.NumeroOrden ?? ""} registrada para {MesLegible(claveMes!)}. La orden {reemplazada} de ese mes queda como historial.".Replace("Orden  ", "Orden "),
+                reemplazada);
         return new ResultadoOrden(EstadoOrden.Registrada, nuevaId,
             orden.NumeroOrden is null ? "Orden registrada." : $"Orden {orden.NumeroOrden} registrada.");
     }

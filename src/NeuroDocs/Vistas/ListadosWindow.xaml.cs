@@ -290,6 +290,63 @@ public partial class ListadosWindow : Window
             if (d is DataGridRow { Item: FilaListado fila }) { VerFicha(fila); return; }
     }
 
+    /// <summary>Clic derecho en una fila: copiar la celda, el nombre, el documento o la fila entera.</summary>
+    private void Tabla_ClicDerecho(object sender, MouseButtonEventArgs e)
+    {
+        DataGridCell? celda = null;
+        for (var d = e.OriginalSource as DependencyObject; d is not null; d = d is Visual ? VisualTreeHelper.GetParent(d) : null)
+        {
+            if (d is DataGridCell c) celda = c;
+            if (d is not DataGridRow { Item: FilaListado fila } filaVisual) continue;
+
+            e.Handled = true;
+            Tabla.SelectedItem = fila;
+            var menu = new ContextMenu { PlacementTarget = filaVisual };
+            void Opcion(string titulo, string? texto)
+            {
+                if (string.IsNullOrWhiteSpace(texto)) return;
+                var item = new MenuItem { Header = titulo };
+                item.Click += (_, _) => CopiarTexto(texto);
+                menu.Items.Add(item);
+            }
+
+            if (celda?.Column is DataGridTextColumn { Binding: Binding { Path.Path: { } ruta } }
+                && int.TryParse(ruta.Replace("Celdas[", "").TrimEnd(']'), out int i) && i < fila.Celdas.Count)
+            {
+                string valor = fila.Celdas[i];
+                Opcion($"Copiar «{(valor.Length > 40 ? valor[..40] + "…" : valor)}»", valor);
+            }
+            int nombre = _listado?.Columnas.ToList().IndexOf("Nombre") ?? -1;
+            int documento = _listado?.Columnas.ToList().IndexOf("Documento") ?? -1;
+            if (nombre >= 0 && nombre < fila.Celdas.Count) Opcion("Copiar el nombre", fila.Celdas[nombre]);
+            if (documento >= 0 && documento < fila.Celdas.Count)
+                Opcion("Copiar el número de documento", DocumentoIdentidad.SoloDigitos(fila.Celdas[documento]));
+            Opcion("Copiar la fila", string.Join('\t', fila.Celdas));
+            if (_verPaciente is not null && fila.PacienteId is not null)
+            {
+                menu.Items.Add(new Separator());
+                var ver = new MenuItem { Header = "Ver ficha" };
+                ver.Click += (_, _) => VerFicha(fila);
+                menu.Items.Add(ver);
+            }
+            menu.IsOpen = true;
+            return;
+        }
+    }
+
+    private void CopiarTexto(string texto)
+    {
+        try
+        {
+            Clipboard.SetText(texto);
+            EstadoText.Text = $"Copiado: {(texto.Length > 60 ? texto[..60] + "…" : texto)}";
+        }
+        catch (Exception ex)
+        {
+            EstadoText.Text = $"No se pudo copiar: {ex.Message}";
+        }
+    }
+
     private void VerFicha(FilaListado fila)
     {
         if (_verPaciente is null || fila.PacienteId is not long id) return;

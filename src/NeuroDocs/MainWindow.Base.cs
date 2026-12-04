@@ -278,7 +278,10 @@ public partial class MainWindow
         return paciente;
     }
 
-    /// <summary>Copia un PDF de origen al expediente una sola vez: si ya hay uno idéntico del paciente, se reutiliza.</summary>
+    /// <summary>
+    /// Copia un PDF de origen al expediente una sola vez (si ya hay uno idéntico del paciente, se reutiliza), con el
+    /// nombre de su estándar: «LauraPérezECC», «LauraPérezAD5», «LauraPérezCUPS», «LauraPérezOrdRehaDiciembre2026».
+    /// </summary>
     private long CopiarOrigen(Paciente paciente, string ruta, ClaseDocumento clase, string mes)
     {
         string huella = CarpetaDocumentos.Sha256(ruta);
@@ -286,9 +289,12 @@ public partial class MainWindow
             .FirstOrDefault(d => d.Sha256 == huella && _entorno.Documentos.Existe(d.RutaPdf));
         if (igual is not null) return igual.Id;
 
-        string relativa = _entorno.Documentos.CopiarAlExpediente(ruta, paciente, mes);
+        string? historia = clase == ClaseDocumento.Ecc ? TipoHistoria.DesdeArchivo(ruta) : null;
+        string nombre = _entorno.Nombres.Nombre(clase, paciente, mes, historia: historia);
+        string relativa = _entorno.Documentos.CopiarAlExpediente([ruta], paciente, mes, nombre)[0];
         return _entorno.RegistroDocumentos.Registrar(paciente.Id, clase, mes, relativa, null,
-            CarpetaDocumentos.Sha256(_entorno.Documentos.Absoluta(relativa)), AutorCambio.Usuario);
+            CarpetaDocumentos.Sha256(_entorno.Documentos.Absoluta(relativa)), AutorCambio.Usuario,
+            nombreOriginal: Path.GetFileName(ruta), subtipo: historia);
     }
 
     private void RevisarDiferencias(Paciente paciente, IReadOnlyList<Diferencia> diferencias)

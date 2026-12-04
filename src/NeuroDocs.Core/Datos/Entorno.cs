@@ -31,6 +31,8 @@ public sealed class Entorno : IDisposable
     public Parametros Parametros { get; }
     public ServicioSeguimiento Seguimiento { get; }
     public UsoOrdenes UsoOrdenes { get; }
+    /// <summary>Estándares de nombre de los archivos del expediente.</summary>
+    public EstandaresNombre Nombres { get; }
 
     public bool EsPrueba => Modo == ModoEntorno.Prueba;
 
@@ -53,10 +55,13 @@ public sealed class Entorno : IDisposable
         Parametros = new Parametros(baseDatos);
         Seguimiento = new ServicioSeguimiento(baseDatos);
         UsoOrdenes = new UsoOrdenes(baseDatos, documentos);
+        Nombres = new EstandaresNombre(baseDatos);
         // Un solo formato para los nombres en la base (los de antes venían en mayúsculas o como los escribió cada fuente).
         Pacientes.UnificarFormatoNombres();
         // Los consentimientos informados importados antes como informe de pruebas (una sola vez).
         RegistroDocumentos.CorregirConsentimientos(documentos, Pacientes);
+        // Los archivos guardados antes de los estándares de nombre pasan a ellos (una sola vez).
+        Nombres.AplicarUnaVez(documentos);
     }
 
     /// <summary>El de todos los días: la base de %AppData% y la carpeta de documentos configurada.</summary>

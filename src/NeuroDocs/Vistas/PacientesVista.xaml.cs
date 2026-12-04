@@ -339,7 +339,21 @@ public partial class PacientesVista : UserControl
 
     // ───────────── Órdenes y documentos ─────────────
 
-    private sealed record FilaOrden(string Mes, string Tipo, string Detalle);
+    private sealed record FilaOrden(string Mes, string Tipo, string Detalle, string? Numero)
+    {
+        public Visibility VisibilidadCopiar => Numero is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void CopiarNumeroOrden_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: FilaOrden { Numero: { } numero } }) return;
+        try
+        {
+            Clipboard.SetText(numero);
+            Avisar?.Invoke(NivelAviso.Exito, $"Número de orden copiado: {numero}");
+        }
+        catch (Exception ex) { Avisar?.Invoke(NivelAviso.Error, $"No se pudo copiar: {ex.Message}"); }
+    }
 
     private void LlenarOrdenes(Paciente p)
     {
@@ -355,7 +369,7 @@ public partial class PacientesVista : UserControl
                 o.CantidadAutorizada is { } c ? $"{c} autorizadas" : null,
                 o.Cie10 is null ? null : $"CIE-10 {o.Cie10}",
                 o.FechaOrden is { } f && DateOnly.TryParse(f, out var fecha) ? $"expedida el {fecha:dd/MM/yyyy}" : null,
-            }.Where(t => t is not null)))).ToList();
+            }.Where(t => t is not null)), o.Numero)).ToList();
 
         OrdenesLista.ItemsSource = filas;
         OrdenesVaciaText.Visibility = filas.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

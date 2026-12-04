@@ -304,7 +304,7 @@ public class ImportadorCarpetaTests : IDisposable
 
         var guardados = _entorno.RegistroDocumentos.DePaciente(_entorno.Pacientes.Todos().Single().Id);
         var ci = Assert.Single(guardados, d => d.Tipo == "CONSENTIMIENTO");
-        Assert.EndsWith("PacienteFicticioUnoConsentimientoInformado.docx", ci.RutaDocx);
+        Assert.EndsWith("PacienteFicticioUnoConsentimiento.docx", ci.RutaDocx);
         Assert.DoesNotContain(guardados, d => d.Tipo == "EXAMEN");
     }
 

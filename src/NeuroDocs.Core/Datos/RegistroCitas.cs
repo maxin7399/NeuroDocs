@@ -19,6 +19,9 @@ public sealed record Cita(
     string? Asistencia = null, string? AsistenciaOrigen = null, string? AsistenciaRevisar = null)
 {
     public DateTime FechaInicio => DateTime.ParseExact(Inicio, RegistroCitas.FormatoHora, CultureInfo.InvariantCulture);
+    public DateTime FechaFin => DateTime.ParseExact(Fin, RegistroCitas.FormatoHora, CultureInfo.InvariantCulture);
+    /// <summary>Ocupa su espacio en la agenda: no está cancelada (según lo marcado o, si no hay marca, el calendario).</summary>
+    public bool OcupaEspacio => (Asistencia ?? Estado) != "CANCELADA";
     /// <summary>Lo que dice el calendario.</summary>
     public EstadoCita EstadoCita => RegistroCitas.Estado(Estado);
     /// <summary>Asistencia marcada (app o Excel); nula si nadie la marcó.</summary>
@@ -30,6 +33,9 @@ public sealed record Cita(
     public CitaSeguimiento ParaSeguimiento() =>
         new(FechaInicio, (int)Minutos, EstadoCita, Id, Marcada, Origen, AsistenciaRevisar is not null);
 }
+
+/// <summary>Una cita de la agenda de un día, con el nombre del paciente.</summary>
+public sealed record CitaDelDia(Cita Cita, string Paciente);
 
 /// <summary>Una opción para decidir la asistencia: quién la dice y qué dice.</summary>
 public sealed record OpcionAsistencia(string Fuente, EstadoCita Valor)
@@ -148,6 +154,61 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
         using var c = baseDatos.Abrir();
         return c.Query<Cita>($"SELECT {Columnas} FROM citas WHERE eliminada = 0 AND inicio >= @d AND inicio < @h ORDER BY inicio;",
                              new { d = Hora(desde), h = Hora(hasta) }).ToList();
+    }
+
+    /// <summary>La agenda de un día: todas las citas vigentes, de todos los pacientes, con su nombre.</summary>
+    public IReadOnlyList<CitaDelDia> DelDia(DateOnly dia)
+    {
+        var citas = Entre(dia.ToDateTime(TimeOnly.MinValue), dia.AddDays(1).ToDateTime(TimeOnly.MinValue));
+        if (citas.Count == 0) return [];
+        using var c = baseDatos.Abrir();
+        var nombres = c.Query<(long Id, string Nombre)>("SELECT id, nombre FROM pacientes WHERE id IN @ids;",
+                                                        new { ids = citas.Select(x => x.PacienteId).Distinct().ToList() })
+                       .ToDictionary(x => x.Id, x => x.Nombre);
+        return citas.Select(x => new CitaDelDia(x, nombres.GetValueOrDefault(x.PacienteId, ""))).ToList();
+    }
+
+    /// <summary>Las citas de <paramref name="agenda"/> que se cruzan con ese horario (sin las canceladas ni la misma cita).</summary>
+    public static IReadOnlyList<CitaDelDia> Cruces(IEnumerable<CitaDelDia> agenda, DateTime inicio, DateTime fin, long exceptoId) =>
+        agenda.Where(x => x.Cita.Id != exceptoId && x.Cita.OcupaEspacio && x.Cita.FechaInicio < fin && x.Cita.FechaFin > inicio).ToList();
+
+    /// <summary>
+    /// Mueve una cita a otro día, hora y duración. Queda como editada a mano: una nueva importación del calendario no la
+    /// devuelve a su horario anterior. Duración de 30 minutos o menos = sesión del plan.
+    /// </summary>
+    public void Reprogramar(long citaId, DateTime inicio, int minutos, AutorCambio autor)
+    {
+        if (minutos <= 0) throw new ArgumentOutOfRangeException(nameof(minutos), "La duración debe ser mayor que cero.");
+        if (Obtener(citaId) is not { } antes) return;
+        var editados = JsonSerializer.Deserialize<List<string>>(antes.CamposEditados) ?? [];
+        foreach (string campo in new[] { "inicio", "fin", "minutos" })
+            if (!editados.Contains(campo)) editados.Add(campo);
+        string nuevoInicio = Hora(inicio), nuevoFin = Hora(inicio.AddMinutes(minutos));
+
+        using var c = baseDatos.Abrir();
+        using var tx = c.BeginTransaction();
+        c.Execute($"""
+            UPDATE citas SET inicio = @nuevoInicio, fin = @nuevoFin, minutos = @minutos, campos_editados = @editados,
+                             actualizado_en = {Ahora}
+            WHERE id = @citaId;
+            """, new { nuevoInicio, nuevoFin, minutos, editados = JsonSerializer.Serialize(editados), citaId }, tx);
+        RegistroCambios.Registrar(c, tx, autor, "citas", citaId, "inicio", $"{antes.Inicio} ({antes.Minutos} min)",
+                                  $"{nuevoInicio} ({minutos} min)");
+        tx.Commit();
+    }
+
+    /// <summary>Deja una cita en el horario que tenía (para «Deshacer» un reprogramar).</summary>
+    public void RestaurarHorario(Cita antes, AutorCambio autor)
+    {
+        using var c = baseDatos.Abrir();
+        using var tx = c.BeginTransaction();
+        c.Execute($"""
+            UPDATE citas SET inicio = @Inicio, fin = @Fin, minutos = @Minutos, campos_editados = @CamposEditados,
+                             actualizado_en = {Ahora}
+            WHERE id = @Id;
+            """, antes, tx);
+        RegistroCambios.Registrar(c, tx, autor, "citas", antes.Id, "inicio", null, $"{antes.Inicio} ({antes.Minutos} min)");
+        tx.Commit();
     }
 
     /// <summary>Evoluciones por subir: citas con la asistencia marcada (app o Excel), sin marcar como subidas.</summary>

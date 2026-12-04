@@ -1,6 +1,7 @@
 <Window x:Class="NeuroDocs.Vistas.ListadosWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="clr-namespace:NeuroDocs.Vistas"
         Title="Listados del mes" Width="1280" Height="720" MinWidth="820" MinHeight="460"
         WindowStartupLocation="CenterOwner" Icon="/Assets/NeuroDocs.ico" ShowInTaskbar="False"
         FontFamily="{StaticResource FuenteApp}" FontSize="13.5"
@@ -75,8 +76,29 @@
                           Background="{StaticResource FondoTarjetaBrush}" BorderBrush="{StaticResource BordeTarjetaBrush}"
                           HorizontalGridLinesBrush="{StaticResource BordeTarjetaBrush}" RowHeaderWidth="0"
                           ColumnWidth="Auto" HorizontalScrollBarVisibility="Auto"
-                          VirtualizingPanel.IsVirtualizingWhenGrouping="True" IsSynchronizedWithCurrentItem="False"
-                          MouseDoubleClick="Tabla_MouseDoubleClick">
+                          IsSynchronizedWithCurrentItem="False" ScrollViewer.CanContentScroll="False"
+                          v:DesplazamientoSuave.Activo="True"
+                          MouseDoubleClick="Tabla_MouseDoubleClick" PreviewMouseRightButtonDown="Tabla_ClicDerecho">
+                    <DataGrid.Resources>
+                        <!-- Sin el azul de Windows al elegir una fila, tampoco cuando la ventana pierde el foco. -->
+                        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="{Binding Color, Source={StaticResource FondoHoverBrush}}"/>
+                        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="{Binding Color, Source={StaticResource FondoHoverBrush}}"/>
+                        <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="{Binding Color, Source={StaticResource TextoPrincipalBrush}}"/>
+                        <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="{Binding Color, Source={StaticResource TextoPrincipalBrush}}"/>
+                    </DataGrid.Resources>
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow">
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource FondoHoverBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource FondoHoverBrush}"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGrid.RowStyle>
                     <DataGrid.CellStyle>
                         <Style TargetType="DataGridCell">
                             <Setter Property="BorderThickness" Value="0"/>

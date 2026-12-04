@@ -11,7 +11,7 @@ public enum OrigenTexto { Gemini, Claude, Manual }
 public sealed record DocumentoGuardado(
     long Id, long PacienteId, long? CicloId, string Tipo, string? Mes, string? RutaPdf, string? RutaDocx,
     string? Contenido, string? OrigenTexto, string? Sha256, string CreadoEn,
-    string? FechaDocumento = null, string? NombreOriginal = null);
+    string? FechaDocumento = null, string? NombreOriginal = null, string? Subtipo = null);
 
 /// <summary>Documentos del expediente: los de origen copiados y los generados (plan, evolución, final).</summary>
 public sealed class RegistroDocumentos(BaseDatos baseDatos)
@@ -29,9 +29,10 @@ public sealed class RegistroDocumentos(BaseDatos baseDatos)
     /// <param name="contenido">JSON con el texto (conservadas/alteradas, condición y plan actual).</param>
     /// <param name="fechaDocumento">Fecha propia del documento ("AAAA-MM-DD", o "AAAA-MM" si solo se sabe el mes).</param>
     /// <param name="nombreOriginal">Nombre del archivo antes de copiarlo al expediente (importación de carpetas).</param>
+    /// <param name="subtipo">Tipo de historia clínica (ECC, AD5…), que va en el nombre del archivo.</param>
     public long Registrar(long pacienteId, ClaseDocumento clase, string? mes, string? rutaPdf, string? rutaDocx,
                           string? sha256, AutorCambio autor, string? contenido = null, OrigenTexto? origen = null,
-                          string? fechaDocumento = null, string? nombreOriginal = null)
+                          string? fechaDocumento = null, string? nombreOriginal = null, string? subtipo = null)
     {
         string tipo = Codigo(clase);
         string? origenTexto = origen?.ToString().ToUpperInvariant();
@@ -54,9 +55,10 @@ public sealed class RegistroDocumentos(BaseDatos baseDatos)
                 SET mes = @mes, ruta_pdf = @rutaPdf, ruta_docx = @rutaDocx, contenido = @contenido,
                     origen_texto = @origenTexto, sha256 = @sha256,
                     fecha_documento = COALESCE(@fechaDocumento, fecha_documento),
-                    nombre_original = COALESCE(@nombreOriginal, nombre_original)
+                    nombre_original = COALESCE(@nombreOriginal, nombre_original),
+                    subtipo = COALESCE(@subtipo, subtipo)
                 WHERE id = @previo;
-                """, new { mes, rutaPdf, rutaDocx, contenido, origenTexto, sha256, fechaDocumento, nombreOriginal, previo }, tx);
+                """, new { mes, rutaPdf, rutaDocx, contenido, origenTexto, sha256, fechaDocumento, nombreOriginal, subtipo, previo }, tx);
             id = previo;
             RegistroCambios.Registrar(c, tx, autor, "documentos", id, null, null, $"{tipo} actualizado: {rutaPdf ?? rutaDocx}");
         }
@@ -64,11 +66,11 @@ public sealed class RegistroDocumentos(BaseDatos baseDatos)
         {
             id = c.ExecuteScalar<long>("""
                 INSERT INTO documentos (paciente_id, tipo, mes, ruta_pdf, ruta_docx, contenido, origen_texto, sha256,
-                                        fecha_documento, nombre_original)
+                                        fecha_documento, nombre_original, subtipo)
                 VALUES (@pacienteId, @tipo, @mes, @rutaPdf, @rutaDocx, @contenido, @origenTexto, @sha256,
-                        @fechaDocumento, @nombreOriginal)
+                        @fechaDocumento, @nombreOriginal, @subtipo)
                 RETURNING id;
-                """, new { pacienteId, tipo, mes, rutaPdf, rutaDocx, contenido, origenTexto, sha256, fechaDocumento, nombreOriginal }, tx);
+                """, new { pacienteId, tipo, mes, rutaPdf, rutaDocx, contenido, origenTexto, sha256, fechaDocumento, nombreOriginal, subtipo }, tx);
             RegistroCambios.Registrar(c, tx, autor, "documentos", id, null, null, $"{tipo} guardado: {rutaPdf ?? rutaDocx}");
         }
 
@@ -81,7 +83,7 @@ public sealed class RegistroDocumentos(BaseDatos baseDatos)
         using var c = baseDatos.Abrir();
         return c.Query<DocumentoGuardado>("""
             SELECT id, paciente_id, ciclo_id, tipo, mes, ruta_pdf, ruta_docx, contenido, origen_texto, sha256, creado_en,
-                   fecha_documento, nombre_original
+                   fecha_documento, nombre_original, subtipo
             FROM documentos WHERE paciente_id = @pacienteId
             ORDER BY mes DESC, id DESC;
             """, new { pacienteId }).ToList();
@@ -90,7 +92,7 @@ public sealed class RegistroDocumentos(BaseDatos baseDatos)
     /// <summary>
     /// Consentimientos informados que se importaron como informe de pruebas (antes de la versión que los reconoce): por
     /// el nombre original o porque su texto dice «consentimiento informado». Se reclasifican y su archivo pasa a
-    /// llamarse «…ConsentimientoInformado». Se hace una sola vez. Devuelve cuántos se corrigieron.
+    /// llamarse según su estándar («…Consentimiento»). Se hace una sola vez. Devuelve cuántos se corrigieron.
     /// </summary>
     public int CorregirConsentimientos(CarpetaDocumentos carpeta, RegistroPacientes pacientes)
     {
@@ -102,7 +104,7 @@ public sealed class RegistroDocumentos(BaseDatos baseDatos)
         using (var c = baseDatos.Abrir())
             examenes = c.Query<DocumentoGuardado>("""
                 SELECT id, paciente_id, ciclo_id, tipo, mes, ruta_pdf, ruta_docx, contenido, origen_texto, sha256, creado_en,
-                       fecha_documento, nombre_original
+                       fecha_documento, nombre_original, subtipo
                 FROM documentos WHERE tipo = 'EXAMEN';
                 """).ToList();
 
@@ -127,7 +129,8 @@ public sealed class RegistroDocumentos(BaseDatos baseDatos)
             {
                 try
                 {
-                    var nuevas = carpeta.Renombrar(actuales, paciente, mes, CarpetaDocumentos.NombreCompacto(paciente.Nombre) + "ConsentimientoInformado");
+                    var nuevas = carpeta.Renombrar(actuales, paciente, mes,
+                        new EstandaresNombre(baseDatos).Nombre(ClaseDocumento.Consentimiento, paciente, mes, d.FechaDocumento));
                     rutaPdf = nuevas.FirstOrDefault(r => r.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) ?? rutaPdf;
                     rutaDocx = nuevas.FirstOrDefault(r => r.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)) ?? rutaDocx;
                 }

@@ -55,6 +55,39 @@ public sealed class ImportadorExcelSeguimiento(BaseDatos baseDatos)
 
     // ───────────── Lectura ─────────────
 
+    /// <summary>Una hoja del libro y el mes que dice su nombre («NOVIEMBRE», «Diciembre 2026»), si lo dice.</summary>
+    public sealed record Hoja(string Nombre, DateOnly? Mes);
+
+    /// <summary>
+    /// Las hojas del libro con su mes. El mes sale del nombre de la hoja (contenido del archivo, no su nombre); si la
+    /// hoja no trae el año, se toma el más cercano a <paramref name="cerca"/> (el mes que se está viendo).
+    /// </summary>
+    public static IReadOnlyList<Hoja> Hojas(string ruta, DateOnly cerca)
+    {
+        using var libro = new XLWorkbook(ruta);
+        return libro.Worksheets.Select(h => new Hoja(h.Name, MesDeHoja(h.Name, cerca))).ToList();
+    }
+
+    /// <summary>«NOVIEMBRE» → noviembre del año más cercano a <paramref name="cerca"/>; «Diciembre 2026» → ese mes.</summary>
+    public static DateOnly? MesDeHoja(string nombreHoja, DateOnly cerca)
+    {
+        string n = TextoUtil.Normalizar(nombreHoja).Replace("setiembre", "septiembre");
+        int indice = Array.FindIndex(Meses, m => Regex.IsMatch(n, $@"(^|[^a-z]){m}($|[^a-z])"));
+        if (indice < 0) return null;
+        int mes = indice + 1;
+        if (Regex.Match(n, @"\b(20\d\d)\b") is { Success: true } anio) return new DateOnly(int.Parse(anio.Value), mes, 1);
+        return new[] { cerca.Year - 1, cerca.Year, cerca.Year + 1 }
+            .Select(a => new DateOnly(a, mes, 1))
+            .MinBy(d => Math.Abs((d.Year - cerca.Year) * 12 + d.Month - cerca.Month));
+    }
+
+    /// <summary>Lee una hoja por su nombre.</summary>
+    public static IReadOnlyList<FilaExcelSeguimiento> Leer(string ruta, string hoja, List<string> avisos)
+    {
+        using var libro = new XLWorkbook(ruta);
+        return Leer(libro.Worksheet(hoja), avisos);
+    }
+
     /// <summary>Lee la hoja del mes (por su nombre, «NOVIEMBRE»; si no está, la primera).</summary>
     public static IReadOnlyList<FilaExcelSeguimiento> Leer(string ruta, DateOnly mes, List<string> avisos)
     {

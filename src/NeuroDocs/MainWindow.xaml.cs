@@ -449,7 +449,6 @@ public partial class MainWindow : Window
     private async void GenerarButton_Click(object sender, RoutedEventArgs e)
     {
         if (_lectura is not { } lectura) return;
-        string rutaHistoria = lectura.RutaExamen;
         if (!ExistePlantilla(RutaPlantilla)) return;
 
         var plan = ConstruirPlan(lectura.Paciente, lectura.Orden, lectura.Firma);
@@ -469,7 +468,6 @@ public partial class MainWindow : Window
         }
 
         await GenerarPdfAsync(
-            NombreSugerido(plan.Paciente, rutaHistoria, plan.EmisionPlan, "PlanReha"),
             GuardarWordCheckBox.IsChecked == true,
             rutaDocx => _generador.Generar(RutaPlantilla, rutaDocx, plan),
             ClaseDocumento.Plan,
@@ -481,7 +479,7 @@ public partial class MainWindow : Window
     /// Registra al paciente (si hace falta), crea el Word y el PDF en su carpeta del mes y los anota en la base.
     /// Un solo archivo por documento: regenerar el del mismo mes lo reemplaza.
     /// </summary>
-    private async Task GenerarPdfAsync(string nombreBase, bool conservarWord, Action<string> crearDocx,
+    private async Task GenerarPdfAsync(bool conservarWord, Action<string> crearDocx,
                                        ClaseDocumento clase, string contenido, OrigenTexto origen)
     {
         if (GuardarEnBase(mostrarResultado: false) is not { } paciente) return;
@@ -493,6 +491,8 @@ public partial class MainWindow : Window
             return;
         }
         string mes = MesDeOrden.Clave(EmisionPlan);
+        // El nombre sale del estándar de Configuración (por defecto «LauraPérezPlanRehaDiciembre2026», «…EVMDiciembre2026»).
+        string nombreBase = _entorno.Nombres.Nombre(clase, paciente, mes);
         string relativaPdf = carpeta.RutaRelativa(paciente, mes, nombreBase + ".pdf");
         string rutaPdf = carpeta.PrepararDestino(relativaPdf);
         if (File.Exists(rutaPdf) &&
@@ -610,21 +610,6 @@ public partial class MainWindow : Window
                 ListaTexto.ParsearItems(ConservadosTextBox.Text),
                 ListaTexto.ParsearItems(AlteradosTextBox.Text)),
             firma);
-
-    /// <summary>
-    /// Nombre del paciente sin espacios + tipo + mes/año: "OscarminMuñozJimenezEVMOctubre2026".
-    /// Se toma del ECC y no del nombre del archivo, que puede traer el nombre de un examen.
-    /// </summary>
-    private static string NombreSugerido(DatosPaciente paciente, string rutaHistoria, DateOnly emision, string tipoDocumento)
-    {
-        string nombre = paciente.Campos.TryGetValue(CamposPaciente.Nombre, out var delEcc) && !string.IsNullOrWhiteSpace(delEcc)
-            ? delEcc
-            : Path.GetFileNameWithoutExtension(rutaHistoria);
-        if (nombre.EndsWith("ECC", StringComparison.OrdinalIgnoreCase)) nombre = nombre[..^3];
-        nombre = string.Concat(nombre.Where(char.IsLetterOrDigit)); // sin espacios, puntos ni otros signos
-
-        return $"{nombre}{tipoDocumento}{FormatoFecha.NombreMes(emision.Month)}{emision.Year}";
-    }
 
 
     // ───────────── Barra de avisos ─────────────
@@ -836,7 +821,6 @@ public partial class MainWindow : Window
     private async void GenerarInformeButton_Click(object sender, RoutedEventArgs e)
     {
         if (_lectura is not { } lectura) return;
-        string rutaHistoria = lectura.RutaExamen;
         if (!ExistePlantilla(RutaPlantillaInforme)) return;
 
         string condicion = CondicionTextBox.Text.Trim();
@@ -853,7 +837,6 @@ public partial class MainWindow : Window
                                        DateOnly.FromDateTime(DateTime.Today), condicion, planActual);
 
         await GenerarPdfAsync(
-            NombreSugerido(informe.Paciente, rutaHistoria, informe.EmisionPlan, "EVM"),
             GuardarWordInformeCheckBox.IsChecked == true,
             rutaDocx => _generadorInforme.Generar(RutaPlantillaInforme, rutaDocx, informe),
             TipoSeleccionado == TipoInforme.Final ? ClaseDocumento.Final : ClaseDocumento.Evolucion,

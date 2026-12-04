@@ -15,7 +15,7 @@
         </Border>
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="22,14,22,20">
             <Button Content="Cancelar" IsCancel="True" Margin="0,0,10,0" MinWidth="96"/>
-            <Button Content="Usar en ese mes" Style="{StaticResource BotonPrincipalStyle}" IsDefault="True" Click="Aceptar_Click"/>
+            <Button x:Name="AceptarButton" Content="Usar en ese mes" Style="{StaticResource BotonPrincipalStyle}" IsDefault="True" Click="Aceptar_Click"/>
         </StackPanel>
         <StackPanel Margin="22,16,22,0">
             <TextBlock x:Name="MensajeText" TextWrapping="Wrap" Margin="0,0,0,12"/>

@@ -7,7 +7,7 @@ namespace NeuroDocs.Datos;
 public sealed record SeguimientoPaciente(
     long PacienteId, string Nombre, string Documento, string? Modalidad, string? Telefonos, string? TipoCopago,
     OrdenGuardada? Orden, MesPaciente? Estado, ResultadoSeguimiento Resultado, int EvolucionesPendientes, decimal ValorCopago,
-    EstadoCiclo? Ciclo = null, string? Observacion = null)
+    EstadoCiclo? Ciclo = null, string? Observacion = null, bool Consentimiento = true)
 {
     public bool Exento => TipoCopago is null or "EXENTO";
     /// <summary>Tiene copago, el mes se cobra (o se cobrará) y no está registrado el pago.</summary>
@@ -30,6 +30,8 @@ public sealed record ResumenSeguimiento(
     public int CopagosPendientes => Pacientes.Count(p => p.CopagoPendiente);
     public int Ingresos => Pacientes.Count(p => p.Ingreso);
     public int Egresos => Pacientes.Count(p => p.Egreso);
+    /// <summary>Pacientes del mes sin consentimiento informado (ni el documento ni la casilla CI del Excel).</summary>
+    public IReadOnlyList<SeguimientoPaciente> SinConsentimiento => Pacientes.Where(p => !p.Consentimiento).ToList();
     public int SinOrden => Pacientes.Count(p => p.Orden is null && p.Resultado.Casillas.Any(c => c.Estado != EstadoSesion.Cancelada)
                                                 && p.Estado is not { EstaCongelado: true } && p.Estado is not { Abandonado: true });
 }
@@ -95,6 +97,10 @@ public sealed class ServicioSeguimiento(BaseDatos baseDatos)
             "SELECT paciente_id, mes, meses FROM ordenes WHERE meses IS NOT NULL AND mes IS NOT NULL AND paciente_id IN @ids;", new { ids })
             .ToLookup(x => x.PacienteId, x => new OrdenCiclo(MesDeOrden.DesdeClave(x.Mes), (int)x.Meses));
         var altas = new RegistroCiclos(baseDatos).Altas(ids);
+        var conConsentimiento = c.Query<long>("""
+            SELECT id FROM pacientes WHERE id IN @ids AND (consentimiento_excel = 1
+                OR EXISTS (SELECT 1 FROM documentos d WHERE d.paciente_id = pacientes.id AND d.tipo = 'CONSENTIMIENTO'));
+            """, new { ids }).ToHashSet();
 
         var lista = new List<SeguimientoPaciente>();
         foreach (long id in ids)
@@ -113,7 +119,8 @@ public sealed class ServicioSeguimiento(BaseDatos baseDatos)
                 orden, estado, SeguimientoMes.Calcular(entrada, ahora), pendientes.GetValueOrDefault(id),
                 parametros.ValorCopago(p.TipoCopago),
                 CicloTratamiento.Calcular(mes, todas[id], congelados[id], altas[id], autorizados[id], Fecha(p.FechaInicio)),
-                Observacion(mes, todas[id], estado?.EstaCongelado == true, congeladosAntes.Contains(id))));
+                Observacion(mes, todas[id], estado?.EstaCongelado == true, congeladosAntes.Contains(id)),
+                conConsentimiento.Contains(id)));
         }
 
         return new ResumenSeguimiento(mes, lista.OrderBy(x => x.Nombre, StringComparer.CurrentCultureIgnoreCase).ToList(), valorSesion);

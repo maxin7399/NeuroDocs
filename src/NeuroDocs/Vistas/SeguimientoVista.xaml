@@ -288,6 +288,13 @@
                                 <TextBlock x:Name="OrdenAvisoText" TextWrapping="Wrap"/>
                             </Border>
                             <TextBlock x:Name="OrdenText" Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap"/>
+                            <Button x:Name="CopiarOrdenButton" HorizontalAlignment="Left" Style="{StaticResource BotonEnlaceStyle}" Margin="0,2,0,0"
+                                    Click="CopiarOrden_Click" ToolTip="Copiar el número de la orden" AutomationProperties.Name="Copiar el número de la orden">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource IconoStyle}" FontSize="12" Text="&#xE8C8;" Margin="0,0,4,0"/>
+                                    <TextBlock Text="Copiar n.º de orden" FontSize="12"/>
+                                </StackPanel>
+                            </Button>
                             <StackPanel x:Name="OtraOrdenPanel" Margin="0,6,0,0">
                                 <TextBlock Text="Usar otra orden sin usar de meses anteriores:" FontSize="12" Style="{StaticResource TextoSecundarioStyle}"/>
                                 <ComboBox x:Name="OtraOrdenCombo" HorizontalAlignment="Stretch" Margin="0,2,0,0" DisplayMemberPath="Texto"

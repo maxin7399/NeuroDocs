@@ -221,4 +221,47 @@ public class RegistroCitasTests : IDisposable
 
         Assert.Empty(_citas.EvolucionesPendientes(new DateTime(2026, 11, 30)));
     }
+    [Fact]
+    public void Reprogramar_MueveLaCita_YElCalendarioNoLaDevuelve()
+    {
+        var cal = Calendario(Evento("a", 3, Laura), Evento("b", 3, Sofia, hora: 11));
+        Importar(cal);
+        var laura = _pacientes.ObtenerPorDocumento(new DocumentoIdentidad("CC", "1234567890"))!;
+        var antes = _citas.DePaciente(laura.Id).Single();
+
+        // A las 10:30 del mismo día, 45 minutos: se cruza con la de Sofía (11:00).
+        var agenda = _citas.DelDia(new DateOnly(2026, 11, 3));
+        Assert.Equal(2, agenda.Count);
+        var cruce = Assert.Single(RegistroCitas.Cruces(agenda, new DateTime(2026, 11, 3, 10, 30, 0), new DateTime(2026, 11, 3, 11, 15, 0), antes.Id));
+        Assert.Equal("Sofia Martinez Gomez", cruce.Paciente);
+        Assert.Empty(RegistroCitas.Cruces(agenda, new DateTime(2026, 11, 3, 10, 0, 0), new DateTime(2026, 11, 3, 11, 0, 0), antes.Id));
+
+        _citas.Reprogramar(antes.Id, new DateTime(2026, 11, 5, 14, 15, 0), 45, AutorCambio.Usuario);
+        var movida = _citas.Obtener(antes.Id)!;
+        Assert.Equal("2026-11-05T14:15:00", movida.Inicio);
+        Assert.Equal("2026-11-05T15:00:00", movida.Fin);
+        Assert.Equal(45, movida.Minutos);
+
+        // El calendario sigue diciendo el día 3 a las 9: no la devuelve.
+        Importar(cal);
+        Assert.Equal("2026-11-05T14:15:00", _citas.Obtener(antes.Id)!.Inicio);
+
+        // Deshacer.
+        _citas.RestaurarHorario(antes, AutorCambio.Usuario);
+        var vuelta = _citas.Obtener(antes.Id)!;
+        Assert.Equal(antes.Inicio, vuelta.Inicio);
+        Assert.Equal(antes.CamposEditados, vuelta.CamposEditados);
+    }
+
+    [Fact]
+    public void CitaCancelada_NoOcupaEspacio()
+    {
+        Importar(Calendario(Evento("a", 3, Laura), Evento("b", 3, Sofia)));
+        var agenda = _citas.DelDia(new DateOnly(2026, 11, 3));
+        var sofia = agenda.Single(x => x.Paciente.StartsWith("Sofia"));
+        _citas.MarcarAsistencia(sofia.Cita.Id, EstadoCita.Cancelada, AutorCambio.Usuario);
+        var laura = agenda.Single(x => x.Paciente.StartsWith("Laura"));
+
+        Assert.Empty(RegistroCitas.Cruces(_citas.DelDia(new DateOnly(2026, 11, 3)), laura.Cita.FechaInicio, laura.Cita.FechaFin, laura.Cita.Id));
+    }
 }

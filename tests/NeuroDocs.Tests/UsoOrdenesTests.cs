@@ -67,7 +67,7 @@ public class UsoOrdenesTests : IDisposable
 
         var doc = _entorno.RegistroDocumentos.DePaciente(Paciente().Id).Single();
         Assert.Equal("2026-12", doc.Mes);
-        Assert.EndsWith(@"2026-12\LauraPerezRiosOrdenCobroDiciembre2026.pdf", doc.RutaPdf);
+        Assert.EndsWith(@"2026-12\LauraPerezRiosOrdRehaDiciembre2026.pdf", doc.RutaPdf);
         Assert.True(_entorno.Documentos.Existe(doc.RutaPdf));
         Assert.False(Directory.EnumerateFiles(_entorno.Documentos.Raiz, "*Noviembre2026.pdf", SearchOption.AllDirectories).Any());
 
@@ -121,5 +121,21 @@ public class UsoOrdenesTests : IDisposable
         Assert.Contains("historial", r.Mensaje);
         Assert.Equal(1, _entorno.UsoOrdenes.Obtener(vieja)!.Historial);
         Assert.Empty(_entorno.UsoOrdenes.Disponibles(Paciente().Id, new DateOnly(2027, 1, 1)).Where(o => o.Id == vieja));
+    }
+    [Fact]
+    public void OrdenNuevaDelMismoMes_AvisaQueReemplazaALaAnterior()
+    {
+        Citas((12, 3));
+        Orden(Diciembre, "2696-000000021");
+        var nueva = new DatosOrden(TipoOrden.OrdenCobro, "1234567890", 10, 1, "F067", "TRASTORNO COGNOSCITIVO LEVE",
+            CantidadAutorizada: 10, NumeroOrden: "2696-000000022", FechaOrden: new DateOnly(2026, 11, 28),
+            TipoCopago: "EXENTO", TipoDocumento: "CC");
+
+        var previa = _entorno.Ordenes.Verificar(Paciente().Id, nueva, Diciembre);
+        Assert.Equal("2696-000000021", previa.Reemplaza);
+        Assert.Contains("historial", previa.Mensaje);
+
+        var hecha = _entorno.Ordenes.Registrar(Paciente().Id, nueva, Diciembre, AutorCambio.Importacion);
+        Assert.Equal("2696-000000021", hecha.Reemplaza);
     }
 }
