@@ -26,7 +26,10 @@ public sealed record DocumentoReconocido(
 
 /// <summary>Resultado de leer un archivo: reconocido, o el motivo por el que no (para avisarle al profesional).</summary>
 /// <param name="TextoNormalizado">Todo el texto, normalizado: sirve para buscar el nombre de un paciente en un informe de pruebas.</param>
-public sealed record Clasificacion(DocumentoReconocido? Documento, string? Motivo, string TextoNormalizado = "");
+/// <param name="ClaseProbable">Sin el documento del paciente, qué parece ser (un consentimiento informado): se le
+/// asigna al paciente que nombre, como al informe de pruebas.</param>
+public sealed record Clasificacion(DocumentoReconocido? Documento, string? Motivo, string TextoNormalizado = "",
+                                   ClaseDocumento? ClaseProbable = null);
 
 /// <summary>
 /// Reconoce los documentos de una carpeta de pacientes por su contenido (no por el nombre del archivo): historia
@@ -94,8 +97,10 @@ public static class ClasificadorDocumentos
             DateOnly? fecha = cobro ? orden.FechaOrden : FechaDeCups(normalizadas);
             DateOnly? mesContenido = fecha is { } f ? (cobro ? MesDeOrden.Proponer(f) : PrimerDia(f)) : null;
             var documento = orden.TipoDocumento is { } tipo ? new DocumentoIdentidad(tipo, numero) : null;
+            // El mes de una orden sale de su fecha, no del nombre del archivo (un nombre mal escrito, «Dicimebre», o
+            // copiado de otro mes la mandaba al mes equivocado). Después, una orden sin usar pasa al mes que la necesite.
             return Reconocido(cobro ? ClaseDocumento.OrdenCobro : ClaseDocumento.Cups, numero, documento, null,
-                              mesNombre ?? mesContenido, fecha?.ToString("yyyy-MM-dd"), fechaArchivo, null, orden, texto);
+                              mesContenido ?? mesNombre, fecha?.ToString("yyyy-MM-dd"), fechaArchivo, null, orden, texto);
         }
 
         bool plan = normalizadas.Any(t => t.Contains("plan individualizado de rehabilitacion"));
@@ -126,6 +131,15 @@ public static class ClasificadorDocumentos
                               fechaArchivo, paciente, null, texto);
         }
 
+        // Consentimiento informado: por su título (o el nombre del archivo, si el título no se lee).
+        if (EsConsentimiento(normalizadas) || Normalizar(nombreArchivo).Contains("consentimiento"))
+        {
+            if (identidad is null) return new Clasificacion(null, NoReconocido, texto, ClaseDocumento.Consentimiento);
+            DateOnly? fechaCi = normalizadas.Select(LeerFecha).FirstOrDefault(f => f is not null);
+            return Reconocido(ClaseDocumento.Consentimiento, identidad.Numero, identidad, nombre,
+                              fechaCi is { } fc ? PrimerDia(fc) : mesNombre, fechaCi?.ToString("yyyy-MM-dd"), fechaArchivo, null, null, texto);
+        }
+
         // Historia clínica (ECC): trae la identificación del paciente y la fecha de la entrevista o el título.
         bool pareceEcc = paciente.Campos.ContainsKey(CamposPaciente.FechaEntrevista)
                          || texto.Contains("historia clinica") || texto.Contains("evaluacion neuropsicologica");
@@ -140,6 +154,10 @@ public static class ClasificadorDocumentos
 
         return new Clasificacion(null, NoReconocido, texto);
     }
+
+    /// <summary>El título de un consentimiento informado, en las primeras líneas (no una mención dentro de una historia).</summary>
+    public static bool EsConsentimiento(IReadOnlyList<string> normalizadas) =>
+        normalizadas.Take(12).Any(t => t.Contains("consentimiento informado"));
 
     private static Clasificacion Reconocido(ClaseDocumento clase, string numero, DocumentoIdentidad? documento, string? nombre,
                                             DateOnly? mes, string? fecha, DateTime fechaArchivo,

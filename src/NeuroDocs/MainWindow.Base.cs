@@ -52,6 +52,11 @@ public partial class MainWindow
         SeguimientoVista.Avisar += (nivel, mensaje, acciones) => MostrarAviso((TipoAviso)(int)nivel, mensaje, acciones);
         Closing += ConfirmarCierre;
         SeguimientoVista.MesBorrado += () => PacientesVista.Recargar();
+        SeguimientoVista.PacienteSolicitado += pacienteId =>
+        {
+            PacientesModoRadio.IsChecked = true;
+            PacientesVista.MostrarPaciente(pacienteId);
+        };
         ContentRendered += (_, _) => TareasAlAbrir();
     }
 

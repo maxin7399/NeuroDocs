@@ -82,6 +82,17 @@ public partial class PacientesVista : UserControl
         }
     }
 
+    /// <summary>Abre la ficha de un paciente (desde otro módulo): sin búsqueda, seleccionado y a la vista.</summary>
+    public void MostrarPaciente(long pacienteId)
+    {
+        if (BuscarBox.Text.Length > 0) BuscarBox.Text = ""; // vuelve a cargar la lista completa
+        else Recargar();
+        if (ListaPacientes.ItemsSource is not IEnumerable<FilaPaciente> filas
+            || filas.FirstOrDefault(f => f.Paciente.Id == pacienteId) is not { } fila) return;
+        ListaPacientes.SelectedItem = fila; // si hay cambios sin guardar, pregunta antes de cambiar
+        ListaPacientes.ScrollIntoView(ListaPacientes.SelectedItem);
+    }
+
     private static string Detalle(Paciente p) => string.Join(" · ", new[]
     {
         $"{p.TipoDocumento} {p.Documento}",
@@ -186,6 +197,25 @@ public partial class PacientesVista : UserControl
                 Child = new TextBlock { Text = texto, FontSize = 11.5 },
             });
         }
+
+        // Consentimiento informado: el documento en el expediente o la casilla «CI» del Excel.
+        bool conDocumento = _entorno!.RegistroDocumentos.DePaciente(p.Id).Any(d => d.Tipo == "CONSENTIMIENTO");
+        bool firmado = conDocumento || p.ConsentimientoExcel == true;
+        FichaEtiquetas.Children.Add(new Border
+        {
+            Style = (Style)FindResource("EtiquetaStyle"),
+            Margin = new Thickness(0, 0, 6, 4),
+            Background = firmado ? null : (Brush)FindResource("AvisoAdvertenciaFondoBrush"),
+            ToolTip = conDocumento ? "El consentimiento informado está en Documentos."
+                : firmado ? "El Excel de seguimiento lo marca como firmado (columna CI); el documento no está en el expediente."
+                : "No hay consentimiento informado en el expediente ni marcado en el Excel.",
+            Child = new TextBlock
+            {
+                Text = firmado ? "Consentimiento ✓" : "Sin consentimiento",
+                FontSize = 11.5,
+                Foreground = firmado ? (Brush)FindResource("TextoPrincipalBrush") : (Brush)FindResource("AvisoAdvertenciaIconoBrush"),
+            },
+        });
     }
 
     private static readonly Dictionary<string, string[]> Opciones = new()
@@ -315,10 +345,12 @@ public partial class PacientesVista : UserControl
     {
         var filas = _entorno!.Ordenes.DePaciente(p.Id).Select(o => new FilaOrden(
             MesLegible(o.Mes) ?? "Sin mes",
-            o.Tipo == "COBRO" ? "Orden de cobro" : "Solicitud (CUPS)",
+            (o.Tipo == "COBRO" ? "Orden de cobro" : "Solicitud (CUPS)") + (o.Historial == 1 ? " · historial" : ""),
             string.Join(" · ", new[]
             {
                 o.Numero is null ? null : $"N.º {o.Numero}",
+                o.MesOriginal is { } propio ? $"es de {MesLegible(propio)?.ToLowerInvariant()}, usada en {MesLegible(o.Mes)?.ToLowerInvariant()}" : null,
+                o.Historial == 1 ? "reemplazada por otra orden del mes: no se usa para cobrar" : null,
                 o.SesionesMes is { } s && o.Meses is { } m ? $"{s} sesiones × {m} {(m == 1 ? "mes" : "meses")}" : null,
                 o.CantidadAutorizada is { } c ? $"{c} autorizadas" : null,
                 o.Cie10 is null ? null : $"CIE-10 {o.Cie10}",
@@ -343,7 +375,9 @@ public partial class PacientesVista : UserControl
             .Where(o => o.Meses is > 0 && o.Mes is not null)
             .Select(o => new OrdenCiclo(MesDeOrden.DesdeClave(o.Mes!), (int)o.Meses!.Value)).ToList();
         DateOnly? inicio = DateOnly.TryParseExact(p[ColumnasPaciente.FechaInicio], "yyyy-MM-dd", out var fi) ? fi : null;
-        var validas = citas.Where(c => c.EstadoCita != EstadoCita.Cancelada).Select(c => c.FechaInicio).ToList();
+        var ahora = DateTime.Now;
+        EstadoSesion Estado(Cita c) => SeguimientoMes.EstadoDe(c.ParaSeguimiento(), ahora);
+        var validas = citas.Where(c => Estado(c) != EstadoSesion.Cancelada).Select(c => c.FechaInicio).ToList();
         var es = new System.Globalization.CultureInfo("es-CO");
 
         var filas = citas.GroupBy(c => new DateOnly(c.FechaInicio.Year, c.FechaInicio.Month, 1))
@@ -360,23 +394,26 @@ public partial class PacientesVista : UserControl
                     congelados.Contains(g.Key) ? "congelado" : null,
                     abandonos.Contains(clave) ? "abandono" : null,
                 }.Where(t => t is not null));
-                // Como en Seguimiento: lo marcado a mano como asistido cuenta aunque la hora no haya pasado.
-                bool Asistio(Cita c) => c.EstadoCita == EstadoCita.Normal && (c.FechaInicio <= DateTime.Now || c.MarcadaAMano);
-                int asistio = g.Count(Asistio);
-                int falto = g.Count(c => c.EstadoCita == EstadoCita.NoAsistio);
-                int agendadas = g.Count(c => c.EstadoCita == EstadoCita.Normal && !Asistio(c));
-                int canceladas = g.Count(c => c.EstadoCita == EstadoCita.Cancelada);
+                // Como en Seguimiento: la asistencia es la marcada en la app o en el Excel, no la del calendario.
+                int asistio = g.Count(c => Estado(c) == EstadoSesion.Asistio);
+                int falto = g.Count(c => Estado(c) == EstadoSesion.NoAsistio);
+                int sinMarcar = g.Count(c => Estado(c) == EstadoSesion.SinMarcar);
+                int agendadas = g.Count(c => Estado(c) == EstadoSesion.Agendada);
+                int canceladas = g.Count(c => Estado(c) == EstadoSesion.Cancelada);
                 string resumen = string.Join(", ", new[]
                 {
                     $"{asistio} asistida(s)",
                     falto > 0 ? $"{falto} inasistencia(s)" : null,
+                    sinMarcar > 0 ? $"{sinMarcar} sin marcar" : null,
                     agendadas > 0 ? $"{agendadas} agendada(s)" : null,
                     canceladas > 0 ? $"{canceladas} cancelada(s)" : null,
                 }.Where(t => t is not null));
-                string fechas = string.Join("  ", g.Select(c => c.FechaInicio.ToString("d MMM", es).TrimEnd('.') + c.EstadoCita switch
+                string fechas = string.Join("  ", g.Select(c => c.FechaInicio.ToString("d MMM", es).TrimEnd('.') + Estado(c) switch
                 {
-                    EstadoCita.NoAsistio => " ✗",
-                    EstadoCita.Cancelada => " (cancelada)",
+                    EstadoSesion.Asistio => " ✓",
+                    EstadoSesion.NoAsistio => " ✗",
+                    EstadoSesion.Cancelada => " (cancelada)",
+                    EstadoSesion.SinMarcar => " (sin marcar)",
                     _ => "",
                 }));
                 return new FilaCitasMes(g.Key, FormatoFecha.MesAnio(g.Key), estadoCiclo, resumen, "Días: " + fechas);
@@ -398,6 +435,7 @@ public partial class PacientesVista : UserControl
     {
         ["ECC"] = "Historia clínica", ["CUPS"] = "Solicitud (CUPS)", ["ORDEN_COBRO"] = "Orden de cobro",
         ["EXAMEN"] = "Examen", ["PLAN"] = "Plan de rehabilitación", ["EVOLUCION"] = "Informe de evolución", ["FINAL"] = "Informe final",
+        ["CONSENTIMIENTO"] = "Consentimiento informado",
     };
 
     private void LlenarDocumentos(Paciente p)

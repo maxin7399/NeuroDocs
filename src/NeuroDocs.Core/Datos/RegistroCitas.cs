@@ -10,15 +10,50 @@ public enum EstadoCita { Normal, NoAsistio, Cancelada }
 
 public enum EstadoEvolucion { Pendiente, Subida, NoAplica }
 
+/// <param name="Estado">Lo que dice el calendario (normal, «no asistió», cancelada). No es la asistencia.</param>
+/// <param name="Asistencia">La asistencia marcada en la app o traída del Excel; nula si nadie la marcó.</param>
+/// <param name="AsistenciaRevisar">JSON de <see cref="RevisionAsistencia"/>: fuentes que no coinciden, por decidir.</param>
 public sealed record Cita(
     long Id, long PacienteId, long? CicloId, string Inicio, string Fin, long Minutos, string Estado, string Evolucion,
-    string? EvolucionSubidaEn, string? Uid, string Ocurrencia, string? Titulo, long Eliminada, string CamposEditados)
+    string? EvolucionSubidaEn, string? Uid, string Ocurrencia, string? Titulo, long Eliminada, string CamposEditados,
+    string? Asistencia = null, string? AsistenciaOrigen = null, string? AsistenciaRevisar = null)
 {
     public DateTime FechaInicio => DateTime.ParseExact(Inicio, RegistroCitas.FormatoHora, CultureInfo.InvariantCulture);
+    /// <summary>Lo que dice el calendario.</summary>
     public EstadoCita EstadoCita => RegistroCitas.Estado(Estado);
-    /// <summary>La asistencia la marcó el profesional en la app: una importación no la pisa.</summary>
-    public bool MarcadaAMano => RegistroCitas.EsManual(CamposEditados);
+    /// <summary>Asistencia marcada (app o Excel); nula si nadie la marcó.</summary>
+    public EstadoCita? Marcada => Asistencia is null ? null : RegistroCitas.EstadoAsistencia(Asistencia);
+    public OrigenAsistencia? Origen => RegistroCitas.Origen(AsistenciaOrigen);
+    public RevisionAsistencia? Revision => RevisionAsistencia.Leer(AsistenciaRevisar);
+
+    /// <summary>Para el cálculo del mes.</summary>
+    public CitaSeguimiento ParaSeguimiento() =>
+        new(FechaInicio, (int)Minutos, EstadoCita, Id, Marcada, Origen, AsistenciaRevisar is not null);
 }
+
+/// <summary>Una opción para decidir la asistencia: quién la dice y qué dice.</summary>
+public sealed record OpcionAsistencia(string Fuente, EstadoCita Valor)
+{
+    public string Texto => $"{Fuente}: {RegistroCitas.Texto(Valor)}";
+}
+
+/// <summary>Dos fuentes que no coinciden sobre una cita (Excel, calendario, app). Se guarda en JSON en la cita.</summary>
+public sealed record RevisionAsistencia(string Motivo, IReadOnlyList<OpcionAsistencia> Opciones)
+{
+    public const string Excel = "Excel", Calendario = "Calendario", App = "Marcado en la app";
+
+    public string Json() => JsonSerializer.Serialize(this);
+
+    public static RevisionAsistencia? Leer(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try { return JsonSerializer.Deserialize<RevisionAsistencia>(json); }
+        catch (JsonException) { return null; }
+    }
+}
+
+/// <summary>Una asistencia por revisar, con su paciente (para la ventana de revisión).</summary>
+public sealed record AsistenciaPorRevisar(Cita Cita, string Paciente, string Documento, RevisionAsistencia Revision);
 
 /// <summary>Lo que hizo (o haría, en la vista previa) una importación del calendario.</summary>
 public sealed record ResumenImportacion(
@@ -54,7 +89,7 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
     public const string FormatoHora = "yyyy-MM-dd'T'HH:mm:ss";
     private const string Ahora = "strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime')";
     // En el orden del constructor de Cita (Dapper lo pide así para los records).
-    private const string Columnas = "id, paciente_id, ciclo_id, inicio, fin, minutos, estado, evolucion, evolucion_subida_en, uid, ocurrencia, titulo, eliminada, campos_editados";
+    internal const string Columnas = "id, paciente_id, ciclo_id, inicio, fin, minutos, estado, evolucion, evolucion_subida_en, uid, ocurrencia, titulo, eliminada, campos_editados, asistencia, asistencia_origen, asistencia_revisar";
 
     public static string Hora(DateTime fecha) => fecha.ToString(FormatoHora, CultureInfo.InvariantCulture);
 
@@ -68,11 +103,24 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
         _ => EstadoCita.Normal,
     };
 
-    /// <summary>Si <c>campos_editados</c> incluye el estado (asistencia marcada en la app).</summary>
-    public static bool EsManual(string? camposEditados) =>
-        camposEditados is not null && (JsonSerializer.Deserialize<List<string>>(camposEditados) ?? []).Contains("estado");
+    /// <summary>Columna <c>asistencia</c>: ASISTIO, NO_ASISTIO, CANCELADA.</summary>
+    public static string CodigoAsistencia(EstadoCita e) => e switch { EstadoCita.NoAsistio => "NO_ASISTIO", EstadoCita.Cancelada => "CANCELADA", _ => "ASISTIO" };
 
-    private static string Texto(EstadoCita e) => e switch
+    public static EstadoCita EstadoAsistencia(string codigo) => codigo switch
+    {
+        "NO_ASISTIO" => EstadoCita.NoAsistio,
+        "CANCELADA" => EstadoCita.Cancelada,
+        _ => EstadoCita.Normal,
+    };
+
+    public static OrigenAsistencia? Origen(string? codigo) => codigo switch
+    {
+        "APP" => OrigenAsistencia.App,
+        "EXCEL" => OrigenAsistencia.Excel,
+        _ => null,
+    };
+
+    public static string Texto(EstadoCita e) => e switch
     {
         EstadoCita.NoAsistio => "no asistió", EstadoCita.Cancelada => "cancelada", _ => "asistió",
     };
@@ -102,15 +150,33 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
                              new { d = Hora(desde), h = Hora(hasta) }).ToList();
     }
 
-    /// <summary>Evoluciones por subir: citas asistidas, ya pasadas, sin marcar como subidas.</summary>
+    /// <summary>Evoluciones por subir: citas con la asistencia marcada (app o Excel), sin marcar como subidas.</summary>
     public IReadOnlyList<Cita> EvolucionesPendientes(DateTime ahora)
     {
         using var c = baseDatos.Abrir();
         return c.Query<Cita>($"""
             SELECT {Columnas} FROM citas
-            WHERE eliminada = 0 AND estado = 'NORMAL' AND evolucion = 'PENDIENTE' AND inicio < @ahora
+            WHERE eliminada = 0 AND asistencia = 'ASISTIO' AND evolucion = 'PENDIENTE' AND inicio < @ahora
             ORDER BY inicio;
             """, new { ahora = Hora(ahora) }).ToList();
+    }
+
+    /// <summary>Asistencias por revisar entre dos fechas (fin excluido), con el nombre del paciente.</summary>
+    public IReadOnlyList<AsistenciaPorRevisar> PorRevisar(DateTime desde, DateTime hasta)
+    {
+        using var c = baseDatos.Abrir();
+        var citas = c.Query<Cita>($"""
+            SELECT {Columnas} FROM citas
+            WHERE eliminada = 0 AND asistencia_revisar IS NOT NULL AND inicio >= @d AND inicio < @h ORDER BY inicio;
+            """, new { d = Hora(desde), h = Hora(hasta) }).ToList();
+        var ids = citas.Select(x => x.PacienteId).Distinct().ToList();
+        var nombres = c.Query<(long Id, string Nombre, string Documento)>(
+            "SELECT id, nombre, tipo_documento || ' ' || documento FROM pacientes WHERE id IN @ids;", new { ids })
+            .ToDictionary(x => x.Id);
+        return citas.Where(x => x.Revision is not null && nombres.ContainsKey(x.PacienteId))
+            .Select(x => new AsistenciaPorRevisar(x, nombres[x.PacienteId].Nombre, nombres[x.PacienteId].Documento, x.Revision!))
+            .OrderBy(x => x.Paciente, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.Cita.Inicio)
+            .ToList();
     }
 
     public void MarcarEvolucion(long citaId, EstadoEvolucion estado, AutorCambio autor, DateTime ahora)
@@ -126,33 +192,75 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
     }
 
     /// <summary>
-    /// Marca a mano la asistencia de una cita (asistió, no asistió, cancelada): el calendario ya no la cambia al
-    /// reimportar. Nulo devuelve la cita a lo que dice su título en el calendario.
+    /// Marca la asistencia de una cita en la app (asistió, no asistió, cancelada). Nulo la deja sin marcar. Resuelve
+    /// la revisión pendiente, si la había. El calendario ya no cambia la asistencia.
     /// </summary>
-    public void MarcarAsistencia(long citaId, EstadoCita? estado, AutorCambio autor)
+    public void MarcarAsistencia(long citaId, EstadoCita? estado, AutorCambio autor) =>
+        Asignar(citaId, estado, estado is null ? null : OrigenAsistencia.App, autor);
+
+    /// <summary>Decide una asistencia por revisar con la opción elegida (del Excel queda como del Excel).</summary>
+    public void Resolver(long citaId, OpcionAsistencia opcion, AutorCambio autor) =>
+        Asignar(citaId, opcion.Valor, opcion.Fuente == RevisionAsistencia.Excel ? OrigenAsistencia.Excel : OrigenAsistencia.App, autor);
+
+    /// <summary>Deja como estaba una cita (para «Deshacer»): asistencia, origen y revisión.</summary>
+    public void Restaurar(Cita antes, AutorCambio autor)
     {
         using var c = baseDatos.Abrir();
         using var tx = c.BeginTransaction();
-        var fila = c.QuerySingleOrDefault<(string Estado, string? Titulo, string CamposEditados)?>(
-            "SELECT estado, titulo, campos_editados FROM citas WHERE id = @citaId;", new { citaId }, tx);
-        if (fila is not { } f) return;
-
-        var editados = JsonSerializer.Deserialize<List<string>>(f.CamposEditados) ?? [];
-        editados.Remove("estado");
-        if (estado is not null) editados.Add("estado");
-        string nuevo = Codigo(estado ?? Estado(MarcaTitulo.Analizar(f.Titulo).Marca));
-
-        c.Execute($"UPDATE citas SET estado = @nuevo, campos_editados = @editados, actualizado_en = {Ahora} WHERE id = @citaId;",
-                  new { nuevo, editados = JsonSerializer.Serialize(editados), citaId }, tx);
-        RegistroCambios.Registrar(c, tx, autor, "citas", citaId, "estado", f.Estado,
-                                  estado is null ? $"{nuevo} (según el calendario)" : nuevo);
+        c.Execute($"""
+            UPDATE citas SET asistencia = @Asistencia, asistencia_origen = @AsistenciaOrigen, asistencia_revisar = @AsistenciaRevisar,
+                             actualizado_en = {Ahora}
+            WHERE id = @Id;
+            """, antes, tx);
+        RegistroCambios.Registrar(c, tx, autor, "citas", antes.Id, "asistencia", null, antes.Asistencia ?? "(sin marcar)");
         tx.Commit();
     }
+
+    public Cita? Obtener(long citaId)
+    {
+        using var c = baseDatos.Abrir();
+        return c.QuerySingleOrDefault<Cita>($"SELECT {Columnas} FROM citas WHERE id = @citaId;", new { citaId });
+    }
+
+    private void Asignar(long citaId, EstadoCita? estado, OrigenAsistencia? origen, AutorCambio autor)
+    {
+        using var c = baseDatos.Abrir();
+        using var tx = c.BeginTransaction();
+        string? anterior = c.QuerySingleOrDefault<string?>("SELECT asistencia FROM citas WHERE id = @citaId;", new { citaId }, tx);
+        string? nuevo = estado is { } e ? CodigoAsistencia(e) : null;
+        c.Execute($"""
+            UPDATE citas SET asistencia = @nuevo, asistencia_origen = @origen, asistencia_revisar = NULL, actualizado_en = {Ahora}
+            WHERE id = @citaId;
+            """, new { nuevo, origen = CodigoOrigen(origen), citaId }, tx);
+        RegistroCambios.Registrar(c, tx, autor, "citas", citaId, "asistencia", anterior,
+                                  nuevo is null ? "(sin marcar)" : $"{nuevo} ({(origen == OrigenAsistencia.Excel ? "Excel" : "app")})");
+        tx.Commit();
+    }
+
+    /// <summary>
+    /// Si lo que dice el calendario contradice una asistencia: «asistió» contra «no asistió» o «cancelada», o una
+    /// inasistencia en una cita cancelada. Un calendario sin marca («normal») no contradice nada.
+    /// </summary>
+    internal static string? ConflictoCalendario(EstadoCita marcada, EstadoCita calendario) => (marcada, calendario) switch
+    {
+        (EstadoCita.Normal, EstadoCita.NoAsistio) => "Marcada como asistida y el calendario dice «no asistió».",
+        (EstadoCita.Normal, EstadoCita.Cancelada) => "Marcada como asistida y en el calendario está cancelada.",
+        (EstadoCita.NoAsistio, EstadoCita.Cancelada) => "Marcada como inasistencia y en el calendario está cancelada.",
+        _ => null,
+    };
+
+    internal static string? CodigoOrigen(OrigenAsistencia? origen) => origen switch
+    {
+        OrigenAsistencia.App => "APP",
+        OrigenAsistencia.Excel => "EXCEL",
+        _ => null,
+    };
 
     // ───────────── Importación del calendario ─────────────
 
     private sealed record Existente(long Id, long PacienteId, string Inicio, string Fin, long Minutos, string Estado,
-                                    string? Titulo, long Eliminada, string CamposEditados, string Uid, string Ocurrencia);
+                                    string? Titulo, long Eliminada, string CamposEditados, string Uid, string Ocurrencia,
+                                    string? Asistencia, string? AsistenciaOrigen, string? AsistenciaRevisar);
 
     /// <param name="simular">Vista previa: hace todo en una transacción que se deshace.</param>
     public ResumenImportacion Importar(ResultadoCalendario calendario, string? archivo, AutorCambio autor,
@@ -190,7 +298,7 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
         }
 
         // 2. Citas: alta o actualización por UID + ocurrencia.
-        var existentes = c.Query<Existente>("SELECT id, paciente_id, inicio, fin, minutos, estado, titulo, eliminada, campos_editados, uid, ocurrencia FROM citas WHERE uid IS NOT NULL;",
+        var existentes = c.Query<Existente>("SELECT id, paciente_id, inicio, fin, minutos, estado, titulo, eliminada, campos_editados, uid, ocurrencia, asistencia, asistencia_origen, asistencia_revisar FROM citas WHERE uid IS NOT NULL;",
                                             transaction: tx)
             .ToDictionary(x => (x.Uid, x.Ocurrencia));
         var vistas = new HashSet<(string, string)>();
@@ -235,14 +343,19 @@ public sealed class RegistroCitas(BaseDatos baseDatos)
             };
             var cambios = valores.Where(v => !editados.Contains(v.Key) && !Equals(anteriores[v.Key], v.Value)).ToList();
 
-            // Asistencia marcada en la app: se respeta; solo se avisa si el calendario cambió su marca y ahora dice otra cosa.
-            if (editados.Contains("estado"))
+            // El calendario ya no marca la asistencia: si su marca cambió y contradice la marcada (app o Excel), queda
+            // por revisar, sin cambiar nada.
+            var ahoraCalendario = Estado(cita.Marca);
+            if (Codigo(ahoraCalendario) != antes.Estado && antes.Asistencia is { } marcada
+                && ConflictoCalendario(EstadoAsistencia(marcada), ahoraCalendario) is { } motivo)
             {
-                var antesCalendario = Estado(MarcaTitulo.Analizar(antes.Titulo).Marca);
-                var ahoraCalendario = Estado(cita.Marca);
-                if (ahoraCalendario != antesCalendario && Codigo(ahoraCalendario) != antes.Estado)
-                    avisos.Add($"{cita.Inicio:dd/MM HH:mm} {cita.Paciente.Nombre}: marcada en la app como «{Texto(Estado(antes.Estado))}» " +
-                               $"y el calendario ahora dice «{Texto(ahoraCalendario)}». Se deja lo marcado en la app.");
+                var revision = new RevisionAsistencia(motivo,
+                [
+                    new(antes.AsistenciaOrigen == "EXCEL" ? RevisionAsistencia.Excel : RevisionAsistencia.App, EstadoAsistencia(marcada)),
+                    new(RevisionAsistencia.Calendario, ahoraCalendario),
+                ]);
+                c.Execute("UPDATE citas SET asistencia_revisar = @json WHERE id = @id;", new { json = revision.Json(), id = antes.Id }, tx);
+                avisos.Add($"{cita.Inicio:dd/MM HH:mm} {cita.Paciente.Nombre}: {motivo} Queda por revisar.");
             }
             foreach (var (columna, nuevo) in cambios)
             {

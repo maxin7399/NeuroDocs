@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 using NeuroDocs.Datos;
+using NeuroDocs.Models;
 using NeuroDocs.Services;
 
 namespace NeuroDocs.Vistas;
@@ -43,6 +44,7 @@ public partial class SeguimientoVista : UserControl
     {
         if (_entorno is null || !IsInitialized) return;
         MesText.Text = FormatoFecha.MesAnio(_mes);
+        AsignarOrdenesDisponibles();
         _resumen = _entorno.Seguimiento.Calcular(_mes, DateTime.Now);
 
         ResumenPanel.Children.Clear();
@@ -54,6 +56,22 @@ public partial class SeguimientoVista : UserControl
         if (r.CopagosPendientes > 0) Etiqueta($"{r.CopagosPendientes} copago(s) pendiente(s)", aviso: true);
         int evoluciones = _entorno.Citas.EvolucionesPendientes(DateTime.Now).Count;
         if (evoluciones > 0) Etiqueta($"{evoluciones} evolución(es) sin subir", aviso: true);
+        int sinMarcar = r.Pacientes.Sum(p => p.Resultado.SinMarcar);
+        if (sinMarcar > 0) Etiqueta($"{sinMarcar} cita(s) pasada(s) sin marcar", aviso: true);
+        int porRevisar = r.Pacientes.Sum(p => p.Resultado.PorRevisar);
+        if (porRevisar > 0)
+        {
+            var boton = new Button
+            {
+                Content = $"Revisar {porRevisar} asistencia(s) que no coinciden…",
+                Style = (Style)FindResource("BotonEnlaceStyle"),
+                Foreground = Pincel("AvisoAdvertenciaIconoBrush"),
+                Margin = new Thickness(0, 0, 6, 4),
+                ToolTip = "El Excel, el calendario o la app dicen cosas distintas de estas citas: elige cuál vale",
+            };
+            boton.Click += (_, _) => RevisarAsistencias();
+            ResumenPanel.Children.Add(boton);
+        }
 
         MostrarLista();
     }
@@ -97,7 +115,7 @@ public partial class SeguimientoVista : UserControl
     private void Listados_Click(object sender, RoutedEventArgs e)
     {
         if (_entorno is null) return;
-        new ListadosWindow(_entorno, _mes) { Owner = Window.GetWindow(this) }.ShowDialog();
+        new ListadosWindow(_entorno, _mes, verPaciente: id => PacienteSolicitado?.Invoke(id)) { Owner = Window.GetWindow(this) }.ShowDialog();
     }
 
     private void MesAnterior_Click(object sender, RoutedEventArgs e) { _mes = _mes.AddMonths(-1); _elegido = null; Recargar(); }
@@ -105,7 +123,8 @@ public partial class SeguimientoVista : UserControl
 
     // ───────────── Lista ─────────────
 
-    public sealed record Casilla(string Texto, Brush Fondo, Brush Borde, Brush Letra, string Detalle, long CitaId, EstadoSesion Estado, bool Manual);
+    public sealed record Casilla(string Texto, Brush Fondo, Brush Borde, Brush Letra, string Detalle, long CitaId, EstadoSesion Estado,
+                                 OrigenAsistencia? Origen, bool PorRevisar);
 
     private sealed record Fila(SeguimientoPaciente Paciente, string Nombre, string Detalle, IReadOnlyList<Casilla> Casillas,
                                string Sesiones, string Estado, Brush EstadoColor, string Pendientes);
@@ -167,11 +186,23 @@ public partial class SeguimientoVista : UserControl
     {
         string fecha = c.Fecha.ToString("ddd d 'de' MMM, h:mm tt", Colombia);
         string plan = c.EsPlan ? " (sesión del plan, 30 min)" : "";
-        string mano = c.Manual ? " · marcada en la app" : "";
+        string origen = c.Origen switch
+        {
+            OrigenAsistencia.App => " · marcada en la app",
+            OrigenAsistencia.Excel => " · según el Excel",
+            _ => "",
+        };
+        string calendario = c.Calendario == EstadoCita.NoAsistio && c.Estado != EstadoSesion.NoAsistio ? " · el calendario dice «no asistió»" : "";
+        string revisar = c.PorRevisar ? " · POR REVISAR: las fuentes no coinciden" : "";
         Casilla Nueva(string texto, Brush fondo, Brush borde, Brush letra, string estado) =>
-            new(texto, fondo, borde, letra, $"{fecha}: {estado}{plan}{mano}", c.CitaId, c.Estado, c.Manual);
+            new(texto, fondo, borde, letra, $"{fecha}: {estado}{plan}{origen}{calendario}{revisar}", c.CitaId, c.Estado, c.Origen, c.PorRevisar);
+        if (c.PorRevisar)
+            return Nueva("!", Pincel("AvisoAdvertenciaFondoBrush"), Pincel("AvisoAdvertenciaIconoBrush"), Pincel("AvisoAdvertenciaIconoBrush"),
+                         c.Estado switch { EstadoSesion.Asistio => "asistió", EstadoSesion.NoAsistio => "no asistió", _ => "sin marcar" });
         return c.Estado switch
         {
+            EstadoSesion.SinMarcar => Nueva(c.EsPlan ? "P" : "?", Brushes.Transparent, Pincel("AvisoAdvertenciaIconoBrush"),
+                                            Pincel("AvisoAdvertenciaIconoBrush"), "ya pasó, sin marcar la asistencia"),
             EstadoSesion.NoAsistio => Nueva("✗", Pincel("AvisoErrorFondoBrush"), Pincel("AvisoErrorIconoBrush"), Pincel("AvisoErrorIconoBrush"), "no asistió"),
             EstadoSesion.Cancelada => Nueva("–", Brushes.Transparent, Pincel("TextoSecundarioBrush"), Pincel("TextoSecundarioBrush"), "cancelada (no cuenta)"),
             EstadoSesion.Agendada => Nueva(c.EsPlan ? "P" : "", Pincel("FondoBotonBrush"), Pincel("AcentoBrush"), Pincel("AcentoBrush"), "agendada"),
@@ -188,27 +219,51 @@ public partial class SeguimientoVista : UserControl
             && !ReferenceEquals(ListaPacientes.SelectedItem, fila))
             ListaPacientes.SelectedItem = fila;
 
+        if (_entorno.Citas.Obtener(casilla.CitaId) is not { } antes) return;
         var menu = new ContextMenu { PlacementTarget = el, Placement = PlacementMode.Bottom };
-        // Para deshacer: lo marcado antes en la app, o nulo si seguía al calendario.
-        EstadoCita? anterior = !casilla.Manual ? null : casilla.Estado switch
+        void Deshacer(Entorno en, long _) => en.Citas.Restaurar(antes, AutorCambio.Usuario);
+
+        // Por revisar: primero lo que dice cada fuente.
+        if (antes.Revision is { } revision)
         {
-            EstadoSesion.NoAsistio => EstadoCita.NoAsistio,
-            EstadoSesion.Cancelada => EstadoCita.Cancelada,
-            _ => EstadoCita.Normal,
-        };
-        void Opcion(string texto, EstadoCita? estado, bool actual, bool habilitada = true)
+            menu.Items.Add(new MenuItem { Header = revision.Motivo, IsEnabled = false });
+            foreach (var opcion in revision.Opciones)
+            {
+                var item = new MenuItem { Header = $"Vale lo de: {opcion.Texto}" };
+                item.Click += (_, _) => Cambiar((en, _) => en.Citas.Resolver(casilla.CitaId, opcion, AutorCambio.Usuario),
+                                                $"Asistencia decidida: {opcion.Texto}.", Deshacer);
+                menu.Items.Add(item);
+            }
+            menu.Items.Add(new MenuItem { Header = "Revisar después (dejarla así)" });
+            menu.Items.Add(new Separator());
+        }
+
+        var marcada = antes.Marcada;
+        void Opcion(string texto, EstadoCita estado)
         {
-            var item = new MenuItem { Header = texto, IsCheckable = false, IsChecked = actual, IsEnabled = habilitada };
+            var item = new MenuItem { Header = texto, IsChecked = marcada == estado };
             item.Click += (_, _) => Cambiar((en, _) => en.Citas.MarcarAsistencia(casilla.CitaId, estado, AutorCambio.Usuario),
-                estado is null ? "La cita vuelve a lo que dice el calendario." : $"Cita marcada: {texto.ToLower(Colombia)}.",
-                (en, _) => en.Citas.MarcarAsistencia(casilla.CitaId, anterior, AutorCambio.Usuario));
+                                            $"Cita marcada: {texto.ToLower(Colombia)}.", Deshacer);
             menu.Items.Add(item);
         }
-        Opcion("Asistió", EstadoCita.Normal, casilla.Manual && casilla.Estado == EstadoSesion.Asistio);
-        Opcion("No asistió", EstadoCita.NoAsistio, casilla.Manual && casilla.Estado == EstadoSesion.NoAsistio);
-        Opcion("Cancelada (no cuenta)", EstadoCita.Cancelada, casilla.Manual && casilla.Estado == EstadoSesion.Cancelada);
+        Opcion("Asistió", EstadoCita.Normal);
+        Opcion("No asistió", EstadoCita.NoAsistio);
+        Opcion("Cancelada (no cuenta)", EstadoCita.Cancelada);
         menu.Items.Add(new Separator());
-        Opcion("Como diga el calendario", null, !casilla.Manual, habilitada: casilla.Manual);
+        var quitar = new MenuItem { Header = "Quitar la marca (sin marcar)…", IsEnabled = marcada is not null };
+        quitar.Click += (_, _) =>
+        {
+            // Quitar una asistencia ya marcada cambia el cobro: confirmación aparte.
+            string fecha = antes.FechaInicio.ToString("dddd d 'de' MMMM, h:mm tt", Colombia);
+            string de = antes.Origen == OrigenAsistencia.Excel ? "según el Excel" : "marcada en la app";
+            if (Dialogo.Mostrar($"La cita del {fecha} de {_elegido?.Nombre} está como «{RegistroCitas.Texto(marcada!.Value)}» ({de}).\n\n" +
+                                "Si le quitas la marca queda sin marcar y deja de contar para el cobro hasta que la vuelvas a marcar " +
+                                "o importes de nuevo el Excel.\n\n¿Quitar la marca?",
+                                "Quitar la marca", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+            Cambiar((en, _) => en.Citas.MarcarAsistencia(casilla.CitaId, null, AutorCambio.Usuario), "La cita quedó sin marcar.", Deshacer);
+        };
+        menu.Items.Add(quitar);
         menu.IsOpen = true;
     }
 
@@ -310,9 +365,8 @@ public partial class SeguimientoVista : UserControl
         bool conOrden = p.Orden is not null;
         SesionesBox.IsEnabled = GuardarSesionesButton.IsEnabled = conOrden;
         SesionesBox.Text = p.Orden?.SesionesMes?.ToString() ?? (conOrden ? r.PaqueteDelMes + (r.PrimerMes ? 1 : 0) + "" : "");
-        OrdenText.Text = p.Orden is { } o
-            ? $"Orden {o.Numero ?? o.Tipo}{(o.Meses is { } meses ? $", {meses} mes(es) autorizado(s)" : "")}{(o.SesionesMes is null ? ". Sesiones por defecto." : ".")}"
-            : "No hay orden de cobro de este mes: cárgala desde el plan o el informe (Guardar en la base).";
+        MostrarOrden(p);
+        MostrarDocumentos(p);
 
         SolicitudCombo.SelectedIndex = (int)p.Solicitud;
 
@@ -343,6 +397,231 @@ public partial class SeguimientoVista : UserControl
         }
         WhatsAppTitulo.Visibility = telefonos.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _cargando = false;
+    }
+
+    // ───────────── Orden de cobro del mes ─────────────
+
+    private sealed record OpcionOrden(OrdenGuardada? Orden, string Texto);
+
+    /// <summary>
+    /// La orden con que se cobra el mes: de qué mes es (amarillo si es de otro mes, rojo si es de más de 2 meses atrás)
+    /// y las otras órdenes sin usar que se pueden elegir.
+    /// </summary>
+    private void MostrarOrden(SeguimientoPaciente p)
+    {
+        string mesVisto = FormatoFecha.MesAnio(_mes).ToLower(Colombia);
+        OrdenAvisoBorder.Visibility = Visibility.Collapsed;
+        if (p.Orden is { } o)
+        {
+            string expedida = o.Expedicion is { } f ? $", expedida el {f:dd/MM/yyyy}" : "";
+            OrdenText.Text = $"{(o.Tipo == "COBRO" ? "Orden de cobro" : "Solicitud CUPS")} N.º {o.Numero ?? "sin número"}{expedida}" +
+                             $"{(o.Meses is { } meses ? $", {meses} mes(es) autorizado(s)" : "")}" +
+                             $"{(o.SesionesMes is null ? ". Sesiones por defecto." : ".")}";
+            int atraso = o.MesesDeAtraso(_mes);
+            if (atraso > 0 && o.MesPropio is { } propio)
+            {
+                bool rojo = atraso > 2;
+                OrdenAvisoBorder.Visibility = Visibility.Visible;
+                OrdenAvisoBorder.Background = Pincel(rojo ? "AvisoErrorFondoBrush" : "AvisoAdvertenciaFondoBrush");
+                OrdenAvisoText.Foreground = Pincel(rojo ? "AvisoErrorIconoBrush" : "AvisoAdvertenciaIconoBrush");
+                OrdenAvisoText.Text = $"Se usa una orden de {FormatoFecha.MesAnio(propio).ToLower(Colombia)} en {mesVisto}" +
+                                      (rojo ? $": es de hace {atraso} meses. Revisa que siga vigente." : ": no se usó en su mes.");
+            }
+        }
+        else
+        {
+            OrdenText.Text = $"No hay orden de cobro para {mesVisto}: adjúntala aquí, o elige una sin usar de meses anteriores si la hay.";
+        }
+
+        var disponibles = _entorno!.UsoOrdenes.Disponibles(p.PacienteId, _mes);
+        var opciones = new List<OpcionOrden> { new(null, p.Orden is null ? "Elegir…" : "La de arriba") };
+        opciones.AddRange(disponibles.Select(d => new OpcionOrden(d,
+            $"N.º {d.Numero ?? "sin número"} · de {(d.MesPropio is { } m ? FormatoFecha.MesAnio(m).ToLower(Colombia) : "mes sin saber")}" +
+            (d.Expedicion is { } e ? $" · expedida el {e:dd/MM/yyyy}" : ""))));
+        OtraOrdenCombo.ItemsSource = opciones;
+        OtraOrdenCombo.SelectedIndex = 0;
+        OtraOrdenPanel.Visibility = disponibles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OtraOrdenCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_cargando || _entorno is null || _elegido is not { } p || OtraOrdenCombo.SelectedItem is not OpcionOrden { Orden: { } orden }) return;
+        string mes = FormatoFecha.MesAnio(_mes).ToLower(Colombia);
+        string deMes = orden.MesPropio is { } m ? FormatoFecha.MesAnio(m).ToLower(Colombia) : "otro mes";
+        string reemplaza = p.Orden is { } actual
+            ? $"\n\nLa orden N.º {actual.Numero ?? "sin número"} deja de usarse en {mes} " +
+              (actual.MesOriginal is null ? "y queda como historial." : "y vuelve a su mes.")
+            : "";
+        if (Dialogo.Mostrar($"La orden N.º {orden.Numero ?? "sin número"} es de {deMes}. Se usará para cobrar {mes} y su archivo pasará a llamarse con ese mes.{reemplaza}\n\n¿Usarla?",
+                            "Orden de cobro", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            _cargando = true;
+            OtraOrdenCombo.SelectedIndex = 0;
+            _cargando = false;
+            return;
+        }
+        var mesUso = _mes;
+        long? anterior = p.Orden?.Id;
+        Cambiar((en, _) => en.UsoOrdenes.Usar(orden.Id, mesUso, AutorCambio.Usuario), $"Se usa la orden N.º {orden.Numero} en {mes}.",
+                (en, _) => { if (anterior is { } a) en.UsoOrdenes.Usar(a, mesUso, AutorCambio.Usuario); else en.UsoOrdenes.Devolver(orden.Id, AutorCambio.Usuario); });
+    }
+
+    /// <summary>Al abrir un mes (hasta el actual): los pacientes con citas y sin orden toman la orden sin usar más reciente.</summary>
+    private void AsignarOrdenesDisponibles()
+    {
+        if (_entorno is null || _mes > new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1)) return;
+        IReadOnlyList<OrdenUsada> usadas;
+        try { usadas = _entorno.UsoOrdenes.AsignarDisponibles(_mes, AutorCambio.Usuario); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+        if (usadas.Count == 0) return;
+        string mes = FormatoFecha.MesAnio(_mes).ToLower(Colombia);
+        string detalle = string.Join("; ", usadas.Take(4).Select(u =>
+            $"{u.Paciente} (orden de {(u.Orden.MesPropio is { } m ? FormatoFecha.MesAnio(m).ToLower(Colombia) : "otro mes")})"));
+        Avisar?.Invoke(NivelAviso.Advertencia,
+            $"Se usaron órdenes sin usar de meses anteriores para {mes}: {detalle}{(usadas.Count > 4 ? $" y {usadas.Count - 4} más" : "")}. Revísalas en cada paciente.");
+    }
+
+    /// <summary>
+    /// Adjunta el PDF de la orden de cobro: revisa que sea una orden y que sea de este paciente, pregunta en qué mes
+    /// se usa, la copia al expediente y la registra (la que hubiera en ese mes queda como historial).
+    /// </summary>
+    private void AdjuntarOrden_Click(object sender, RoutedEventArgs e)
+    {
+        if (_entorno is not { } entorno || _elegido is not { } p) return;
+        var dialogo = new OpenFileDialog { Title = $"Orden de cobro de {p.Nombre}", Filter = "PDF (*.pdf)|*.pdf" };
+        if (dialogo.ShowDialog(Window.GetWindow(this)) != true) return;
+        string ruta = dialogo.FileName;
+
+        DatosOrden orden;
+        try
+        {
+            var lineas = new PdfTextExtractor().ExtractLines(ruta);
+            if (!new LectorOrden().TryParse(lineas, out orden))
+            {
+                Avisar?.Invoke(NivelAviso.Advertencia, "Ese PDF no es una orden de cobro ni una solicitud CUPS.");
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Avisar?.Invoke(NivelAviso.Error, $"No se pudo leer el PDF: {ex.Message}");
+            return;
+        }
+
+        var paciente = entorno.Pacientes.Obtener(p.PacienteId);
+        if (paciente is null) return;
+        if (orden.NumeroDocumento is { } numero && numero != paciente.Documento)
+        {
+            if (Dialogo.Mostrar($"Esta orden es del documento {orden.TipoDocumento} {numero}, no de {paciente.Nombre} ({paciente.TipoDocumento} {paciente.Documento}).\n\n" +
+                                "Lo más probable es que sea de otro paciente. ¿Adjuntarla igual a este paciente?",
+                                "La orden no es de este paciente", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+        }
+        else if (orden.NumeroDocumento is null)
+        {
+            Avisar?.Invoke(NivelAviso.Advertencia, "La orden no trae el número de documento: revisa que sea de este paciente.");
+        }
+
+        var propuesto = orden.Tipo == TipoOrden.OrdenCobro && orden.FechaOrden is { } fecha ? MesDeOrden.Proponer(fecha) : _mes;
+        var meses = Enumerable.Range(-3, 6).Select(i => _mes.AddMonths(i)).ToList();
+        string expedida = orden.FechaOrden is { } fe ? $"Expedida el {fe:dd/MM/yyyy}" : "Sin fecha de expedición";
+        if (ElegirMesWindow.Pedir(Window.GetWindow(this), "¿En qué mes se usa esta orden?",
+                $"Orden N.º {orden.NumeroOrden ?? "sin número"} de {paciente.Nombre}. {expedida}; por la fecha sería de {FormatoFecha.MesAnio(propuesto).ToLower(Colombia)}. " +
+                "Si el mes elegido ya tiene otra orden de cobro, esa queda como historial.",
+                meses, _mes) is not { } mes)
+            return;
+
+        var verificacion = entorno.Ordenes.Verificar(paciente.Id, orden, mes);
+        if (verificacion.Estado == EstadoOrden.Repetida)
+        {
+            Avisar?.Invoke(NivelAviso.Error, verificacion.Mensaje);
+            return;
+        }
+        try
+        {
+            string clave = MesDeOrden.Clave(mes);
+            bool cobro = orden.Tipo == TipoOrden.OrdenCobro;
+            string nombre = CarpetaDocumentos.NombreCompacto(paciente.Nombre) + (cobro ? "OrdenCobro" : "CUPS") + FormatoFecha.NombreMes(mes.Month) + mes.Year;
+            var relativa = entorno.Documentos.CopiarAlExpediente([ruta], paciente, clave, nombre)[0];
+            long documentoId = entorno.RegistroDocumentos.Registrar(paciente.Id, cobro ? ClaseDocumento.OrdenCobro : ClaseDocumento.Cups, clave,
+                relativa, null, CarpetaDocumentos.Sha256(ruta), AutorCambio.Usuario,
+                fechaDocumento: orden.FechaOrden?.ToString("yyyy-MM-dd"), nombreOriginal: Path.GetFileName(ruta));
+            var resultado = entorno.Ordenes.Registrar(paciente.Id, orden, mes, AutorCambio.Usuario, documentoId);
+            Recargar();
+            Avisar?.Invoke(resultado.Estado == EstadoOrden.Repetida ? NivelAviso.Error : NivelAviso.Exito,
+                           resultado.Estado == EstadoOrden.YaRegistrada ? "Esa orden ya estaba registrada para ese mes." : resultado.Mensaje);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Avisar?.Invoke(NivelAviso.Error, $"No se pudo copiar la orden al expediente: {entorno.Documentos.ExplicarError(ex)}");
+        }
+    }
+
+    // ───────────── Documentos del paciente ─────────────
+
+    private sealed record LineaDocumento(string Marca, string Texto, Brush Color);
+
+    /// <summary>Lo que hay en el expediente para este mes: consentimiento, plan, orden y evolución.</summary>
+    private void MostrarDocumentos(SeguimientoPaciente p)
+    {
+        var docs = _entorno!.RegistroDocumentos.DePaciente(p.PacienteId);
+        var paciente = _entorno.Pacientes.Obtener(p.PacienteId);
+        string clave = MesDeOrden.Clave(_mes);
+        string mes = FormatoFecha.MesAnio(_mes).ToLower(Colombia);
+        var lineas = new List<LineaDocumento>();
+        void Linea(bool hay, string texto, bool aviso = true) => lineas.Add(new LineaDocumento(
+            hay ? "✓" : "✗", texto, hay ? Pincel("TextoPrincipalBrush") : aviso ? Pincel("AvisoAdvertenciaIconoBrush") : Pincel("TextoSecundarioBrush")));
+
+        bool ci = docs.Any(d => d.Tipo == "CONSENTIMIENTO");
+        Linea(ci || paciente?.ConsentimientoExcel == true,
+              ci ? "Consentimiento informado" : paciente?.ConsentimientoExcel == true
+                  ? "Consentimiento informado (según el Excel; el documento no está en el expediente)"
+                  : "Falta el consentimiento informado");
+        Linea(docs.Any(d => d.Tipo == "ECC"), "Historia clínica", aviso: false);
+        bool plan = docs.Any(d => d.Tipo == "PLAN" && d.Mes == clave);
+        Linea(plan, plan ? $"Plan de rehabilitación de {mes}" : $"Sin plan de rehabilitación de {mes}");
+        bool ordenDoc = p.Orden?.DocumentoId is not null;
+        Linea(ordenDoc, ordenDoc ? "Orden de cobro en el expediente" : p.Orden is null ? "Sin orden de cobro" : "La orden no tiene su PDF en el expediente");
+        bool evm = docs.Any(d => d.Tipo is "EVOLUCION" or "FINAL" && d.Mes == clave);
+        Linea(evm, evm ? $"Informe de evolución de {mes}" : $"Sin informe de evolución de {mes}", aviso: false);
+        DocumentosLista.ItemsSource = lineas;
+    }
+
+    private void CopiarNombre_Click(object sender, RoutedEventArgs e) => Copiar(_elegido?.Nombre, "Nombre copiado.");
+
+    private void CopiarDocumento_Click(object sender, RoutedEventArgs e) =>
+        Copiar(_elegido is null ? null : DocumentoIdentidad.SoloDigitos(_elegido.Documento), "Número de documento copiado.");
+
+    private void Copiar(string? texto, string aviso)
+    {
+        if (string.IsNullOrEmpty(texto)) return;
+        try
+        {
+            Clipboard.SetText(texto);
+            Avisar?.Invoke(NivelAviso.Exito, $"{aviso} {texto}");
+        }
+        catch (Exception ex) { Avisar?.Invoke(NivelAviso.Error, $"No se pudo copiar: {ex.Message}"); }
+    }
+
+    // ───────────── Asistencias por revisar ─────────────
+
+    /// <summary>Las citas del mes en que el Excel, el calendario o la app no coinciden: se elige cuál vale o se deja.</summary>
+    private void RevisarAsistencias()
+    {
+        if (_entorno is null) return;
+        var lista = _entorno.Citas.PorRevisar(_mes.ToDateTime(TimeOnly.MinValue), _mes.AddMonths(1).ToDateTime(TimeOnly.MinValue));
+        if (lista.Count == 0)
+        {
+            Avisar?.Invoke(NivelAviso.Informacion, "No hay asistencias por revisar en este mes.");
+            return;
+        }
+        var ventana = new RevisarAsistenciasWindow(lista) { Owner = Window.GetWindow(this) };
+        if (ventana.ShowDialog() != true || ventana.Elegidas.Count == 0) return;
+        foreach (var (citaId, opcion) in ventana.Elegidas) _entorno.Citas.Resolver(citaId, opcion, AutorCambio.Usuario);
+        Recargar();
+        int quedan = lista.Count - ventana.Elegidas.Count;
+        Avisar?.Invoke(NivelAviso.Exito, $"{ventana.Elegidas.Count} asistencia(s) decidida(s)" +
+                                         (quedan > 0 ? $"; {quedan} quedan por revisar." : "."));
     }
 
     // ───────────── Acciones del mes ─────────────
@@ -429,10 +708,15 @@ public partial class SeguimientoVista : UserControl
 
     private void EvolucionSubida_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: long citaId })
+        if (sender is not Button { Tag: long citaId, DataContext: Evolucion evolucion }) return;
+        if (Dialogo.Mostrar($"¿Ya subiste la evolución de {_elegido?.Nombre} del {evolucion.Texto}?\n\nQuedará marcada como subida y deja de aparecer en los pendientes.",
+                            "Evolución subida", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+        {
             Cambiar((en, _) => en.Citas.MarcarEvolucion(citaId, EstadoEvolucion.Subida, AutorCambio.Usuario, DateTime.Now),
                     "Evolución marcada como subida.",
                     (en, _) => en.Citas.MarcarEvolucion(citaId, EstadoEvolucion.Pendiente, AutorCambio.Usuario, DateTime.Now));
+        }
     }
 
     private void TodasSubidas_Click(object sender, RoutedEventArgs e)
@@ -537,6 +821,9 @@ public partial class SeguimientoVista : UserControl
     /// <summary>Tras borrar un mes: otras vistas (Pacientes) recargan, porque pudieron desaparecer pacientes.</summary>
     public event Action? MesBorrado;
 
+    /// <summary>Se pidió abrir la ficha de un paciente en el módulo Pacientes (desde los listados).</summary>
+    public event Action<long>? PacienteSolicitado;
+
     /// <summary>Relación del mes para pegar en Excel: paciente, documento, sesiones por día y total.</summary>
     private void CopiarRelacion_Click(object sender, RoutedEventArgs e)
     {
@@ -598,7 +885,8 @@ public partial class SeguimientoVista : UserControl
         if (previa.PrimeraImportacion)
             sb.AppendLine("\nEs la primera importación: las citas que ya pasaron no quedan como evoluciones pendientes.");
         Lista(sb, "Títulos con una marca que no se pudo leer (revisa si faltó)", calendario.Avisos);
-        Lista(sb, "Citas marcadas en la app que el calendario ahora contradice", previa.Avisos.Except(calendario.Avisos).ToList());
+        Lista(sb, "Asistencias que el calendario ahora contradice (quedan por revisar, no se cambian)", previa.Avisos.Except(calendario.Avisos).ToList());
+        sb.AppendLine("\nEl calendario trae las citas; la asistencia la marcan la app y el Excel.");
         Lista(sb, "Eventos que parecen de un paciente pero no tienen documento (no se importan)",
               previa.NoReconocidos.Select(x => $"{x.Inicio:d MMM}: {x.Titulo}").ToList());
         sb.AppendLine("\n¿Importar?");
@@ -612,6 +900,7 @@ public partial class SeguimientoVista : UserControl
             Recargar();
             Avisar?.Invoke(hecho.Avisos.Count > 0 ? NivelAviso.Advertencia : NivelAviso.Exito, "Calendario importado: " + hecho.Texto());
             RevisarDiferencias(hecho.Diferencias);
+            OfrecerRevisarAsistencias();
         }
         catch (Exception ex)
         {
@@ -649,7 +938,8 @@ public partial class SeguimientoVista : UserControl
         finally { Mouse_Espera(false); }
 
         var sb = new StringBuilder();
-        sb.AppendLine($"Mes: {FormatoFecha.MesAnio(mes)}. Lo que ya está en la base no se cambia sin preguntarte.");
+        sb.AppendLine($"Mes: {FormatoFecha.MesAnio(mes)}. Las casillas S1–S5 marcan la asistencia de las citas del mes, en orden. " +
+                      "Si el Excel no coincide con lo marcado en la app o con el calendario, esa cita queda por revisar: no se cambia sin preguntarte.");
         sb.AppendLine();
         sb.AppendLine(previa.Texto());
         Lista(sb, "Avisos", previa.Avisos);
@@ -660,13 +950,26 @@ public partial class SeguimientoVista : UserControl
         {
             var hecho = new ImportadorExcelSeguimiento(entorno.BaseDatos).Importar(filas, mes, AutorCambio.Usuario, avisos);
             Recargar();
-            Avisar?.Invoke(NivelAviso.Exito, "Excel importado: " + hecho.Texto());
+            Avisar?.Invoke(hecho.AsistenciasPorRevisar > 0 ? NivelAviso.Advertencia : NivelAviso.Exito, "Excel importado: " + hecho.Texto());
             RevisarDiferencias(hecho.Diferencias);
+            OfrecerRevisarAsistencias();
         }
         catch (Exception ex)
         {
             Avisar?.Invoke(NivelAviso.Error, $"No se pudo importar el Excel: {ex.Message}");
         }
+    }
+
+    /// <summary>Tras importar: si quedaron asistencias que no coinciden en el mes, se ofrece revisarlas ya o después.</summary>
+    private void OfrecerRevisarAsistencias()
+    {
+        if (_entorno is null) return;
+        int n = _entorno.Citas.PorRevisar(_mes.ToDateTime(TimeOnly.MinValue), _mes.AddMonths(1).ToDateTime(TimeOnly.MinValue)).Count;
+        if (n == 0) return;
+        if (Dialogo.Mostrar($"{n} asistencia(s) de {FormatoFecha.MesAnio(_mes).ToLower(Colombia)} no coinciden entre el Excel, el calendario y la app. " +
+                            "¿Revisarlas ahora? Si no, quedan marcadas con «!» para revisarlas después.",
+                            "Asistencias por revisar", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            RevisarAsistencias();
     }
 
     private static void Lista(StringBuilder sb, string titulo, IReadOnlyList<string> elementos)

@@ -11,7 +11,11 @@ namespace NeuroDocs.Datos;
 public enum TipoListado { EgresosIngresos, Activos, Menores, AfectacionSevera, PorCie10, PorModalidad }
 
 /// <summary>Una tabla lista para mostrar, copiar (texto con tabulaciones) o guardar en Excel.</summary>
-public sealed record Listado(string Titulo, IReadOnlyList<string> Columnas, IReadOnlyList<IReadOnlyList<string>> Filas)
+/// <param name="PacienteIds">El paciente de cada fila (mismo orden que <paramref name="Filas"/>), para ir a su ficha.</param>
+/// <param name="ColumnaGrupo">Columna por la que se agrupa en pantalla (diagnóstico, modalidad, movimiento), o null.</param>
+/// <param name="Resumen">Cuántos pacientes hay por grupo: va en una segunda hoja del Excel.</param>
+public sealed record Listado(string Titulo, IReadOnlyList<string> Columnas, IReadOnlyList<IReadOnlyList<string>> Filas,
+                             IReadOnlyList<long>? PacienteIds = null, int? ColumnaGrupo = null, Listado? Resumen = null)
 {
     /// <summary>Separado por tabulaciones, con encabezados: se pega tal cual en Excel o en un correo.</summary>
     public string ComoTexto()
@@ -25,7 +29,14 @@ public sealed record Listado(string Titulo, IReadOnlyList<string> Columnas, IRea
     public void GuardarExcel(string ruta)
     {
         using var libro = new XLWorkbook();
-        var hoja = libro.Worksheets.Add(NombreHoja(Titulo));
+        AgregarHoja(libro, NombreHoja(Titulo));
+        Resumen?.AgregarHoja(libro, "Resumen");
+        libro.SaveAs(ruta);
+    }
+
+    private void AgregarHoja(XLWorkbook libro, string nombre)
+    {
+        var hoja = libro.Worksheets.Add(nombre);
         hoja.Cell(1, 1).Value = Titulo;
         hoja.Cell(1, 1).Style.Font.Bold = true;
         hoja.Cell(1, 1).Style.Font.FontSize = 13;
@@ -43,7 +54,6 @@ public sealed record Listado(string Titulo, IReadOnlyList<string> Columnas, IRea
         hoja.SheetView.FreezeRows(3);
         hoja.Columns().AdjustToContents(3, Filas.Count + 3);
         foreach (var col in hoja.ColumnsUsed()) if (col.Width > 60) col.Width = 60;
-        libro.SaveAs(ruta);
     }
 
     private static string Limpio(string texto) => texto.Replace('\t', ' ').Replace("\r", " ").Replace("\n", " ");
@@ -135,54 +145,103 @@ public sealed class ListadosMes(BaseDatos baseDatos)
             if (ciclo is { Egreso: true }) lista.Add((1, f, ciclo.Alta is null ? "Egreso (meses cumplidos)" : "Egreso (alta)", Fecha(ciclo.Fin)));
             else if (f.Abandono) lista.Add((1, f, "Egreso (abandono)", Fecha(UltimaCita(f.P))));
         }
-        var filasTabla = lista.OrderBy(x => x.Orden).ThenBy(x => x.F.P.Nombre, StringComparer.CurrentCultureIgnoreCase)
+        var orden = lista.OrderBy(x => x.Orden).ThenBy(x => x.F.P.Nombre, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var filasTabla = orden
             .Select(x => R(
                 x.Movimiento, x.F.P.Nombre, x.F.P.Documento, x.F.D.Edad ?? "", x.F.P.Telefonos ?? "", Modalidad(x.F),
                 FechaInicio(x.F), x.Fin ?? "", (x.F.P.Ciclo?.MesesAutorizados ?? (int?)x.F.P.Orden?.Meses)?.ToString() ?? "",
                 x.F.D.Cie10 ?? "", x.F.D.Diagnostico ?? "", x.F.Severo is null ? "No" : "Sí", Copago(x.F.P), x.F.P.Observacion ?? "")).ToList();
-        return new Listado(titulo, ColumnasMovimiento, filasTabla);
+        return new Listado(titulo, ColumnasMovimiento, filasTabla, Ids(orden.Select(x => x.F)), ColumnaGrupo: 0);
     }
 
-    private static Listado Activos(string titulo, List<Fila> filas) => new(titulo,
-        ["Nombre", "Documento", "Edad", "Teléfono", "Modalidad", "Mes del tratamiento", "Fecha de inicio", "CIE-10", "Diagnóstico",
-         "Copago", "Sesiones a cobrar"],
-        filas.Where(f => f.Activo).Select(f => R(
-            f.P.Nombre, f.P.Documento, f.D.Edad ?? "", f.P.Telefonos ?? "", Modalidad(f), f.P.Ciclo!.Texto, FechaInicio(f),
-            f.D.Cie10 ?? "", f.D.Diagnostico ?? "", Copago(f.P), f.P.Resultado.SeCobra ? f.P.Resultado.Unidades.ToString() : "0")).ToList());
+    private static Listado Activos(string titulo, List<Fila> filas)
+    {
+        var activos = Ordenados(filas.Where(f => f.Activo));
+        return new(titulo,
+            ["Nombre", "Documento", "Edad", "Teléfono", "Modalidad", "Mes del tratamiento", "Fecha de inicio", "CIE-10", "Diagnóstico",
+             "Copago", "Sesiones a cobrar"],
+            activos.Select(f => R(
+                f.P.Nombre, f.P.Documento, f.D.Edad ?? "", f.P.Telefonos ?? "", Modalidad(f), f.P.Ciclo!.Texto, FechaInicio(f),
+                f.D.Cie10 ?? "", f.D.Diagnostico ?? "", Copago(f.P), f.P.Resultado.SeCobra ? f.P.Resultado.Unidades.ToString() : "0")).ToList(),
+            Ids(activos));
+    }
 
-    private static Listado Pacientes(string titulo, IEnumerable<Fila> filas) => new(titulo,
-        ["Nombre", "Documento", "Edad", "Teléfono", "Modalidad", "CIE-10", "Diagnóstico", "Copago"],
-        filas.Select(f => R(
-            f.P.Nombre, f.P.Documento, f.D.Edad ?? "", f.P.Telefonos ?? "", Modalidad(f), f.D.Cie10 ?? "", f.D.Diagnostico ?? "", Copago(f.P))).ToList());
+    private static Listado Pacientes(string titulo, IEnumerable<Fila> filas)
+    {
+        var lista = Ordenados(filas);
+        return new(titulo,
+            ["Nombre", "Documento", "Edad", "Teléfono", "Modalidad", "CIE-10", "Diagnóstico", "Copago"],
+            lista.Select(f => R(
+                f.P.Nombre, f.P.Documento, f.D.Edad ?? "", f.P.Telefonos ?? "", Modalidad(f), f.D.Cie10 ?? "", f.D.Diagnostico ?? "", Copago(f.P))).ToList(),
+            Ids(lista));
+    }
 
-    private static Listado Severos(string titulo, IEnumerable<Fila> filas) => new(titulo,
-        ["Nombre", "Documento", "Edad", "Teléfono", "Modalidad", "CIE-10", "Grupo", "Diagnóstico"],
-        filas.Select(f => R(
-            f.P.Nombre, f.P.Documento, f.D.Edad ?? "", f.P.Telefonos ?? "", Modalidad(f), f.D.Cie10 ?? "", f.Severo!.Nombre, f.D.Diagnostico ?? "")).ToList());
+    private static Listado Severos(string titulo, IEnumerable<Fila> filas)
+    {
+        var lista = filas.OrderBy(f => f.Severo!.Nombre, StringComparer.CurrentCultureIgnoreCase)
+                         .ThenBy(f => f.P.Nombre, StringComparer.CurrentCultureIgnoreCase).ToList();
+        return new(titulo,
+            ["Grupo", "Nombre", "Documento", "Edad", "Teléfono", "Modalidad", "CIE-10", "Diagnóstico"],
+            lista.Select(f => R(
+                f.Severo!.Nombre, f.P.Nombre, f.P.Documento, f.D.Edad ?? "", f.P.Telefonos ?? "", Modalidad(f), f.D.Cie10 ?? "", f.D.Diagnostico ?? "")).ToList(),
+            Ids(lista), ColumnaGrupo: 0);
+    }
 
-    /// <summary>Cuántos pacientes hay por clave (diagnóstico o modalidad), de la más frecuente a la menos.</summary>
+    /// <summary>
+    /// Una fila por paciente, agrupados por clave (diagnóstico o modalidad), del grupo más numeroso al menos. El conteo
+    /// por grupo va en <see cref="Listado.Resumen"/> (segunda hoja del Excel).
+    /// </summary>
     private static Listado Agrupado(string titulo, string columna, IEnumerable<Fila> filas, Func<Fila, string> clave, Func<string, string?> descripcion)
     {
         bool conDescripcion = descripcion("F067") is not null;
+        bool porModalidad = !conDescripcion;
+        var grupos = filas.GroupBy(clave)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => (g.Key, Filas: Ordenados(g)))
+            .ToList();
+
         var columnas = new List<string> { columna };
         if (conDescripcion) columnas.Add("Descripción");
-        columnas.AddRange(["Pacientes", "Nombres"]);
-        var tabla = filas.GroupBy(clave)
-            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g =>
+        columnas.AddRange(["Nombre", "Documento", "Edad", "Teléfono"]);
+        columnas.Add(porModalidad ? "CIE-10" : "Modalidad");
+        columnas.AddRange(["Diagnóstico", "Copago"]);
+
+        var tabla = new List<IReadOnlyList<string>>();
+        var ids = new List<long>();
+        foreach (var (key, lista) in grupos)
+            foreach (var f in lista)
             {
-                var fila = new List<string> { g.Key };
-                if (conDescripcion) fila.Add(descripcion(g.Key) ?? "");
-                fila.Add(g.Count().ToString());
-                fila.Add(string.Join(", ", g.Select(f => f.P.Nombre).Order(StringComparer.CurrentCultureIgnoreCase)));
-                return (IReadOnlyList<string>)fila;
-            }).ToList();
-        return new Listado(titulo, columnas, tabla);
+                var fila = new List<string> { key };
+                if (conDescripcion) fila.Add(descripcion(key) ?? "");
+                fila.AddRange([f.P.Nombre, f.P.Documento, f.D.Edad ?? "", f.P.Telefonos ?? ""]);
+                fila.Add(porModalidad ? f.D.Cie10 ?? "" : Modalidad(f));
+                fila.AddRange([f.D.Diagnostico ?? "", Copago(f.P)]);
+                tabla.Add(fila);
+                ids.Add(f.P.PacienteId);
+            }
+
+        var columnasResumen = new List<string> { columna };
+        if (conDescripcion) columnasResumen.Add("Descripción");
+        columnasResumen.Add("Pacientes");
+        var resumen = grupos.Select(g =>
+        {
+            var fila = new List<string> { g.Key };
+            if (conDescripcion) fila.Add(descripcion(g.Key) ?? "");
+            fila.Add(g.Filas.Count.ToString());
+            return (IReadOnlyList<string>)fila;
+        }).ToList();
+
+        return new Listado(titulo, columnas, tabla, ids, ColumnaGrupo: 0, new Listado($"{titulo} (resumen)", columnasResumen, resumen));
     }
 
     // ───────────── Formatos ─────────────
 
     private static IReadOnlyList<string> R(params string[] valores) => valores;
+
+    private static List<Fila> Ordenados(IEnumerable<Fila> filas) =>
+        filas.OrderBy(f => f.P.Nombre, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    private static IReadOnlyList<long> Ids(IEnumerable<Fila> filas) => filas.Select(f => f.P.PacienteId).ToList();
 
     private static string Modalidad(Fila f) => f.P.Modalidad is { } m ? TextoUtil.MayusculaInicial(m) : "";
 

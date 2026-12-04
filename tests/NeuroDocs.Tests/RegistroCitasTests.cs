@@ -50,6 +50,9 @@ public class RegistroCitasTests : IDisposable
 
         var citas = _citas.DePaciente(laura.Id);
         Assert.Equal(["NO_APLICA", "PENDIENTE"], citas.OrderBy(c => c.Inicio).Select(c => c.Evolucion));
+        // La evolución se pide cuando la asistencia está marcada (app o Excel), no solo porque pasó la hora.
+        Assert.Empty(_citas.EvolucionesPendientes(new DateTime(2026, 11, 30)));
+        _citas.MarcarAsistencia(citas.OrderBy(c => c.Inicio).Last().Id, EstadoCita.Normal, AutorCambio.Usuario);
         Assert.Single(_citas.EvolucionesPendientes(new DateTime(2026, 11, 30)));
     }
 
@@ -152,14 +155,15 @@ public class RegistroCitasTests : IDisposable
         var r = Importar(cal);
 
         var despues = _citas.Entre(new(2026, 11, 10), new(2026, 11, 11)).Single();
-        Assert.Equal(EstadoCita.NoAsistio, despues.EstadoCita);
-        Assert.True(despues.MarcadaAMano);
+        Assert.Equal(EstadoCita.NoAsistio, despues.Marcada);
+        Assert.Equal(OrigenAsistencia.App, despues.Origen);
+        Assert.Equal(EstadoCita.Normal, despues.EstadoCita); // lo del calendario queda aparte
         Assert.Empty(r.Avisos); // el calendario no cambió: no hay nada que avisar
         Assert.DoesNotContain(_citas.EvolucionesPendientes(new DateTime(2026, 11, 30)), c => c.Id == b.Id);
     }
 
     [Fact]
-    public void CalendarioContradiceLoMarcado_SeAvisaYSeRespeta()
+    public void CalendarioContradiceLoMarcado_QuedaPorRevisarSinCambiar()
     {
         Importar(Calendario(Evento("a", 3, Laura)));
         var a = _citas.Entre(new(2026, 11, 1), new(2026, 12, 1)).Single();
@@ -167,27 +171,50 @@ public class RegistroCitasTests : IDisposable
 
         var r = Importar(Calendario(Evento("a", 3, "NO ASISTIO " + Laura)));
 
-        Assert.Equal(EstadoCita.Normal, _citas.Entre(new(2026, 11, 1), new(2026, 12, 1)).Single().EstadoCita);
-        Assert.Contains(r.Avisos, x => x.Contains("marcada en la app como «asistió»") && x.Contains("«no asistió»"));
+        var despues = _citas.Entre(new(2026, 11, 1), new(2026, 12, 1)).Single();
+        Assert.Equal(EstadoCita.Normal, despues.Marcada);
+        Assert.Equal(EstadoCita.NoAsistio, despues.EstadoCita);
+        Assert.Contains(r.Avisos, x => x.Contains("«no asistió»") && x.Contains("por revisar"));
+        var revision = Assert.Single(_citas.PorRevisar(new(2026, 11, 1), new(2026, 12, 1))).Revision;
+        Assert.Equal([RevisionAsistencia.App, RevisionAsistencia.Calendario], revision.Opciones.Select(o => o.Fuente));
+
+        // Se decide por el calendario: queda «no asistió», marcada en la app, sin revisión pendiente.
+        _citas.Resolver(a.Id, revision.Opciones[1], AutorCambio.Usuario);
+        Assert.Equal(EstadoCita.NoAsistio, _citas.Obtener(a.Id)!.Marcada);
+        Assert.Empty(_citas.PorRevisar(new(2026, 11, 1), new(2026, 12, 1)));
     }
 
     [Fact]
-    public void VolverAlCalendario_TomaLaMarcaDelTitulo()
+    public void ElCalendarioNoMarcaLaAsistencia()
     {
-        Importar(Calendario(Evento("a", 3, "NO ASISTIO " + Laura)));
+        Importar(Calendario(Evento("a", 3, "NO ASISTIO " + Laura), Evento("b", 5, Laura)));
+
+        var citas = _citas.Entre(new(2026, 11, 1), new(2026, 12, 1));
+        Assert.All(citas, c => Assert.Null(c.Marcada));
+        Assert.Equal(EstadoCita.NoAsistio, citas[0].EstadoCita); // queda como pista
+    }
+
+    [Fact]
+    public void QuitarLaMarca_QuedaSinMarcar_YDeshacerLaDevuelve()
+    {
+        Importar(Calendario(Evento("a", 3, Laura)));
         var a = _citas.Entre(new(2026, 11, 1), new(2026, 12, 1)).Single();
         _citas.MarcarAsistencia(a.Id, EstadoCita.Cancelada, AutorCambio.Usuario);
-        _citas.MarcarAsistencia(a.Id, null, AutorCambio.Usuario);
+        var marcada = _citas.Obtener(a.Id)!;
 
-        var despues = _citas.Entre(new(2026, 11, 1), new(2026, 12, 1)).Single();
-        Assert.Equal(EstadoCita.NoAsistio, despues.EstadoCita);
-        Assert.False(despues.MarcadaAMano);
+        _citas.MarcarAsistencia(a.Id, null, AutorCambio.Usuario);
+        Assert.Null(_citas.Obtener(a.Id)!.Marcada);
+        Assert.Null(_citas.Obtener(a.Id)!.Origen);
+
+        _citas.Restaurar(marcada, AutorCambio.Usuario);
+        Assert.Equal(EstadoCita.Cancelada, _citas.Obtener(a.Id)!.Marcada);
     }
 
     [Fact]
     public void MarcarEvolucion_SaleDePendientes()
     {
         Importar(Calendario(Evento("b", 20, Laura)));
+        _citas.MarcarAsistencia(_citas.Entre(new(2026, 11, 1), new(2026, 12, 1)).Single().Id, EstadoCita.Normal, AutorCambio.Usuario);
         var cita = _citas.EvolucionesPendientes(new DateTime(2026, 11, 30)).Single();
 
         _citas.MarcarEvolucion(cita.Id, EstadoEvolucion.Subida, AutorCambio.Usuario, new DateTime(2026, 11, 21));

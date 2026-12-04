@@ -73,21 +73,24 @@ public class ListadosMesTests : IDisposable
     [Fact]
     public void AfectacionSevera_UsaLaListaDeConfiguracion()
     {
-        Assert.Equal("Sofia Martinez Gomez", Assert.Single(Generar(TipoListado.AfectacionSevera).Filas)[0]);
+        Assert.Equal("Sofia Martinez Gomez", Assert.Single(Generar(TipoListado.AfectacionSevera).Filas)[1]);
 
         new Parametros(_bd).Guardar(Parametros.AfectacionSevera, "F067 | Leve, marcado a mano", AutorCambio.Usuario);
 
-        Assert.Equal("Laura Perez Rios", Assert.Single(Generar(TipoListado.AfectacionSevera).Filas)[0]);
+        Assert.Equal("Laura Perez Rios", Assert.Single(Generar(TipoListado.AfectacionSevera).Filas)[1]);
     }
 
     [Fact]
-    public void PorCie10_CuentaPacientes()
+    public void PorCie10_UnaFilaPorPaciente_YElConteoEnElResumen()
     {
         var l = Generar(TipoListado.PorCie10);
 
-        Assert.Equal(["CIE-10", "Descripción", "Pacientes", "Nombres"], l.Columnas);
+        Assert.Equal(["CIE-10", "Descripción", "Nombre", "Documento", "Edad", "Teléfono", "Modalidad", "Diagnóstico", "Copago"], l.Columnas);
         Assert.Equal(2, l.Filas.Count);
-        Assert.All(l.Filas, f => Assert.Equal("1", f[2]));
+        Assert.Equal(0, l.ColumnaGrupo);
+        Assert.Equal(2, l.PacienteIds!.Distinct().Count());
+        Assert.Equal(["CIE-10", "Descripción", "Pacientes"], l.Resumen!.Columnas);
+        Assert.All(l.Resumen.Filas, f => Assert.Equal("1", f[2]));
     }
 
     [Fact]

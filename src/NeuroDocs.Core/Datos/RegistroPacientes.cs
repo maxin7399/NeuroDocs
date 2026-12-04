@@ -81,7 +81,14 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
         valores[ColumnasPaciente.Cie10] = Cie10.Normalizar(orden?.Cie10Codigo);
         valores[ColumnasPaciente.TipoCopago] = orden?.TipoCopago;
 
-        return Registrar(documento, valores, autor, simular, OrigenDato.Historia);
+        // Diagnóstico: historia clínica > CUPS > orden de cobro; CIE-10: CUPS > orden de cobro.
+        var fuenteOrden = orden is null ? FuenteClinica.Otro : orden.Tipo == TipoOrden.OrdenCobro ? FuenteClinica.OrdenCobro : FuenteClinica.Cups;
+        var fuentes = new Dictionary<string, FuenteClinica>
+        {
+            [ColumnasPaciente.Diagnostico] = paciente.Diagnosticos.Count > 0 ? FuenteClinica.Historia : fuenteOrden,
+            [ColumnasPaciente.Cie10] = fuenteOrden,
+        };
+        return Registrar(documento, valores, autor, simular, OrigenDato.Historia, fuentes);
     }
 
     /// <summary>Crea el paciente con el correo de asignación pegado, o completa uno existente (mismo documento).</summary>
@@ -109,11 +116,12 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
     /// Si el paciente es nuevo, el resultado trae <see cref="ResultadoRegistro.Nuevo"/> y ningún paciente.</param>
     /// <param name="origen">De dónde vienen los datos: decide qué nombre manda si difieren en una letra.</param>
     public ResultadoRegistro Registrar(DocumentoIdentidad documento, IReadOnlyDictionary<string, string?> valores,
-                                       AutorCambio autor, bool simular = false, OrigenDato origen = OrigenDato.Otro)
+                                       AutorCambio autor, bool simular = false, OrigenDato origen = OrigenDato.Otro,
+                                       IReadOnlyDictionary<string, FuenteClinica>? fuentes = null)
     {
         using var c = baseDatos.Abrir();
         using var tx = c.BeginTransaction();
-        var resultado = RegistrarEn(c, tx, documento, valores, autor, origen);
+        var resultado = RegistrarEn(c, tx, documento, valores, autor, origen, fuentes);
         if (simular || !resultado.Exito)
         {
             tx.Rollback();
@@ -129,8 +137,10 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
     /// </summary>
     internal ResultadoRegistro RegistrarEn(IDbConnection c, IDbTransaction tx, DocumentoIdentidad documento,
                                            IReadOnlyDictionary<string, string?> valores, AutorCambio autor,
-                                           OrigenDato origen = OrigenDato.Otro)
+                                           OrigenDato origen = OrigenDato.Otro,
+                                           IReadOnlyDictionary<string, FuenteClinica>? fuentes = null)
     {
+        FuenteClinica Fuente(string columna) => fuentes?.GetValueOrDefault(columna) ?? FuenteClinica.Otro;
         // Solo columnas conocidas, con valor y válidas (un dato raro de un PDF no impide registrar al paciente).
         var limpios = valores
             .Where(v => ColumnasPaciente.Buscar(v.Key) is not null && !string.IsNullOrWhiteSpace(v.Value))
@@ -166,8 +176,11 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
             string parametros = string.Join(", ", limpios.Keys.Select(k => "@" + k));
             var datos = new DynamicParameters(limpios.ToDictionary(v => v.Key, v => (object?)v.Value));
             datos.Add("nombre_origen", CodigoOrigen(origen));
+            datos.Add("diagnostico_origen", limpios.ContainsKey(ColumnasPaciente.Diagnostico) ? CodigoFuente(Fuente(ColumnasPaciente.Diagnostico)) : null);
+            datos.Add("cie10_origen", limpios.ContainsKey(ColumnasPaciente.Cie10) ? CodigoFuente(Fuente(ColumnasPaciente.Cie10)) : null);
             long id = c.ExecuteScalar<long>(
-                $"INSERT INTO pacientes ({columnas}, nombre_origen) VALUES ({parametros}, @nombre_origen) RETURNING id;", datos, tx);
+                $"INSERT INTO pacientes ({columnas}, nombre_origen, diagnostico_origen, cie10_origen) " +
+                $"VALUES ({parametros}, @nombre_origen, @diagnostico_origen, @cie10_origen) RETURNING id;", datos, tx);
             RegistroCambios.Registrar(c, tx, autor, "pacientes", id, null, null, $"Paciente creado: {nombre} ({documento})");
             return new ResultadoRegistro(Obtener(c, tx, id), true, [], []);
         }
@@ -184,10 +197,24 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
                 Actualizar(c, tx, existente.Id, columna, nuevo);
                 RegistroCambios.Registrar(c, tx, autor, "pacientes", existente.Id, columna, null, nuevo);
                 completados.Add(campo.Etiqueta);
+                if (EsClinica(columna)) ActualizarFuente(c, tx, existente.Id, columna, Fuente(columna));
             }
-            else if (actual == nuevo)
+            else if (actual == nuevo || (EsClinica(columna) && ToleranciaDatos.Clave(actual) == ToleranciaDatos.Clave(nuevo)))
             {
-                // igual: nada que hacer
+                // Igual (o solo cambia el formato): si ahora viene de una fuente más confiable, se anota.
+                if (EsClinica(columna) && Fuente(columna) > (existente.Fuente(columna) ?? FuenteClinica.Otro))
+                    ActualizarFuente(c, tx, existente.Id, columna, Fuente(columna));
+            }
+            else if (EsClinica(columna) && !editado && MandaLaFuente(columna, Fuente(columna), existente.Fuente(columna)) is { } manda)
+            {
+                // Diagnóstico y CIE-10 distintos: decide la fuente (historia clínica > CUPS > orden de cobro), sin preguntar.
+                if (manda == Prioridad.Nuevo)
+                {
+                    Actualizar(c, tx, existente.Id, columna, nuevo);
+                    ActualizarFuente(c, tx, existente.Id, columna, Fuente(columna));
+                    RegistroCambios.Registrar(c, tx, autor, "pacientes", existente.Id, columna, actual, nuevo);
+                    completados.Add($"{campo.Etiqueta} (según {NombreFuente(Fuente(columna))})");
+                }
             }
             else if (ToleranciaDatos.Clave(Normalizar(columna, actual)!) == ToleranciaDatos.Clave(nuevo))
             {
@@ -349,6 +376,53 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
 
     private enum Prioridad { Nuevo, Guardado, Preguntar }
 
+    private static bool EsClinica(string columna) => columna is ColumnasPaciente.Diagnostico or ColumnasPaciente.Cie10;
+
+    /// <summary>
+    /// Entre dos diagnósticos (o CIE-10) distintos: el de la fuente más confiable. Si no se sabe de dónde salió el
+    /// guardado (pacientes de antes), solo la mejor fuente posible lo reemplaza: la historia clínica para el
+    /// diagnóstico y la CUPS para el CIE-10. Null: se pregunta (dos fuentes del mismo nivel, o no se sabe).
+    /// </summary>
+    private static Prioridad? MandaLaFuente(string columna, FuenteClinica nueva, FuenteClinica? guardada)
+    {
+        var mejor = columna == ColumnasPaciente.Diagnostico ? FuenteClinica.Historia : FuenteClinica.Cups;
+        if (guardada is null) return nueva == mejor ? Prioridad.Nuevo : null;
+        if (nueva > guardada) return Prioridad.Nuevo;
+        if (nueva < guardada) return Prioridad.Guardado;
+        return null;
+    }
+
+    private static string NombreFuente(FuenteClinica f) => f switch
+    {
+        FuenteClinica.Historia => "la historia clínica",
+        FuenteClinica.Cups => "la solicitud CUPS",
+        FuenteClinica.OrdenCobro => "la orden de cobro",
+        _ => "otra fuente",
+    };
+
+    private static void ActualizarFuente(IDbConnection c, IDbTransaction tx, long id, string columna, FuenteClinica fuente)
+    {
+        string col = columna == ColumnasPaciente.Diagnostico ? "diagnostico_origen" : "cie10_origen";
+        c.Execute($"UPDATE pacientes SET {col} = @f WHERE id = @id;", new { f = CodigoFuente(fuente), id }, tx);
+    }
+
+    internal static string CodigoFuente(FuenteClinica f) => f switch
+    {
+        FuenteClinica.Historia => "HISTORIA",
+        FuenteClinica.Cups => "CUPS",
+        FuenteClinica.OrdenCobro => "COBRO",
+        _ => "OTRO",
+    };
+
+    internal static FuenteClinica? LeerFuente(string? codigo) => codigo switch
+    {
+        "HISTORIA" => FuenteClinica.Historia,
+        "CUPS" => FuenteClinica.Cups,
+        "COBRO" => FuenteClinica.OrdenCobro,
+        "OTRO" => FuenteClinica.Otro,
+        _ => null,
+    };
+
     /// <summary>
     /// Entre dos nombres parecidos: la historia clínica manda sobre todo; el correo de asignación sobre el Excel y el
     /// calendario. Si no se sabe de dónde salió el guardado (pacientes de antes), solo la historia clínica lo reemplaza.
@@ -454,6 +528,9 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
             Valores = valores,
             CamposEditados = editados.ToHashSet(),
             NombreOrigen = columnas.TryGetValue("nombre_origen", out var origen) ? LeerOrigen(origen as string) : null,
+            DiagnosticoOrigen = columnas.TryGetValue("diagnostico_origen", out var dx) ? LeerFuente(dx as string) : null,
+            Cie10Origen = columnas.TryGetValue("cie10_origen", out var cie) ? LeerFuente(cie as string) : null,
+            ConsentimientoExcel = columnas.TryGetValue("consentimiento_excel", out var ci) && ci is long n ? n == 1 : null,
             CreadoEn = (string)columnas["creado_en"]!,
             ActualizadoEn = (string)columnas["actualizado_en"]!,
         };

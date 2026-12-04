@@ -11,21 +11,27 @@ namespace NeuroDocs.Datos;
 /// <param name="Valores">Columnas de <c>pacientes</c> (nombre, edad, teléfonos, fecha de inicio, modalidad, copago, CIE-10, diagnóstico).</param>
 /// <param name="CopagoPagado">Casilla «PAGO COPAGO»: ✓ / ✗ / vacía.</param>
 /// <param name="SolicitudOrden">SIN_SOLICITAR / EN_TRAMITE / DESCARGADA, o nulo si la casilla está vacía.</param>
+/// <param name="Sesiones">Casillas S1–S5: ✓ asistió, ✗ no asistió, nulo vacía.</param>
+/// <param name="Consentimiento">Casilla «CI» (consentimiento informado): ✓ / ✗ / vacía.</param>
 public sealed record FilaExcelSeguimiento(
     int Fila, string Nombre, DocumentoIdentidad? Documento,
     IReadOnlyDictionary<string, string?> Valores,
     bool OrdenPendiente, string? NumeroOrden, int? Meses,
-    bool? CopagoPagado, string? SolicitudOrden);
+    bool? CopagoPagado, string? SolicitudOrden,
+    IReadOnlyList<bool?>? Sesiones = null, bool? Consentimiento = null);
 
 public sealed record ResumenExcel(
     int Filas, int Actualizados,
     IReadOnlyList<string> PacientesNuevos,
     IReadOnlyList<(long PacienteId, string Paciente, IReadOnlyList<Diferencia> Diferencias)> Diferencias,
-    int Completados, int OrdenesNuevas, IReadOnlyList<string> Avisos)
+    int Completados, int OrdenesNuevas, IReadOnlyList<string> Avisos,
+    int AsistenciasMarcadas = 0, int AsistenciasPorRevisar = 0)
 {
     public string Texto()
     {
-        var partes = new List<string> { $"{Filas} fila(s) leída(s)", $"{Completados} dato(s) completado(s)", $"{OrdenesNuevas} orden(es) nueva(s)" };
+        var partes = new List<string> { $"{Filas} fila(s) leída(s)", $"{AsistenciasMarcadas} asistencia(s) marcada(s)",
+                                         $"{Completados} dato(s) completado(s)", $"{OrdenesNuevas} orden(es) nueva(s)" };
+        if (AsistenciasPorRevisar > 0) partes.Add($"{AsistenciasPorRevisar} asistencia(s) que no coinciden con el calendario o la app, por revisar");
         if (PacientesNuevos.Count > 0) partes.Add($"{PacientesNuevos.Count} paciente(s) nuevo(s)");
         if (Diferencias.Count > 0) partes.Add($"{Diferencias.Count} paciente(s) con datos distintos por revisar");
         if (Avisos.Count > 0) partes.Add($"{Avisos.Count} aviso(s)");
@@ -38,7 +44,9 @@ public sealed record ResumenExcel(
 /// por documento (columnas CC/TI) completa la ficha (teléfono, edad, fecha de inicio, modalidad, copago, CIE-10,
 /// diagnóstico), registra la orden del mes (número y meses autorizados) y el estado del mes (copago pagado,
 /// solicitud de la orden). Lo que ya está en la base no se pisa: las diferencias se devuelven para revisarlas.
-/// Las casillas S1–S5 no se importan: salen del calendario.
+/// Las casillas S1–S5 marcan la asistencia de las citas del mes, en orden (también la de 30 min del plan): el Excel y
+/// la app mandan, no el calendario. Si el Excel contradice lo marcado en la app o el «no asistió» o «cancelada» del
+/// calendario, la cita queda por revisar sin cambiar nada. Se puede importar cada mes, las veces que haga falta.
 /// </summary>
 public sealed class ImportadorExcelSeguimiento(BaseDatos baseDatos)
 {
@@ -80,6 +88,8 @@ public sealed class ImportadorExcelSeguimiento(BaseDatos baseDatos)
                 "copago" => "copago",
                 "pago copago" => "pago copago",
                 "cantidad" => "cantidad",
+                "ci" => "ci",
+                "s1" or "s2" or "s3" or "s4" or "s5" or "s6" => k,
                 "cie 10" or "cie10" => "cie10",
                 _ when k.StartsWith("fecha de inicio") => "fecha inicio",
                 _ when k.StartsWith("telefono") => "telefono",
@@ -125,6 +135,10 @@ public sealed class ImportadorExcelSeguimiento(BaseDatos baseDatos)
                 [ColumnasPaciente.Diagnostico] = Texto("diagnostico") is { Length: > 0 } dx ? TextoUtil.MayusculaInicial(dx) : null,
             };
 
+            static bool? Marca(string texto) => texto switch { "✓" or "✔" => true, "✗" or "✘" or "X" or "x" => false, _ => null };
+            var sesiones = Enumerable.Range(1, 6).Where(i => columnas.ContainsKey($"s{i}")).Select(i => Marca(Texto($"s{i}"))).ToList();
+            while (sesiones.Count > 0 && sesiones[^1] is null) sesiones.RemoveAt(sesiones.Count - 1);
+
             string numeroOrden = Regex.Replace(Texto("numero orden"), @"\s", "");
             var meses = Regex.Match(Texto("cantidad"), @"\d+");
             filas.Add(new FilaExcelSeguimiento(
@@ -132,14 +146,16 @@ public sealed class ImportadorExcelSeguimiento(BaseDatos baseDatos)
                 OrdenPendiente: Clave(Texto("estado orden")) == "pendiente",
                 NumeroOrden: Regex.IsMatch(numeroOrden, @"\d{3,}") ? numeroOrden : null,
                 Meses: meses.Success ? int.Parse(meses.Value) : null,
-                CopagoPagado: Texto("pago copago") switch { "✓" => true, "✗" => false, _ => null },
+                CopagoPagado: Marca(Texto("pago copago")),
                 SolicitudOrden: Clave(Texto("solicitud")) switch
                 {
                     "en tramite" => "EN_TRAMITE",
                     "sin solicitar" => "SIN_SOLICITAR",
                     "descargada" or "descargado" => "DESCARGADA",
                     _ => null,
-                }));
+                },
+                Sesiones: sesiones,
+                Consentimiento: Marca(Texto("ci"))));
         }
         return filas;
     }
@@ -188,7 +204,7 @@ public sealed class ImportadorExcelSeguimiento(BaseDatos baseDatos)
         var avisos = new List<string>(avisosLectura ?? []);
         var nuevos = new List<string>();
         var diferencias = new List<(long, string, IReadOnlyList<Diferencia>)>();
-        int completados = 0, actualizados = 0, ordenesNuevas = 0;
+        int completados = 0, actualizados = 0, ordenesNuevas = 0, marcadas = 0, porRevisar = 0;
         string claveMes = MesDeOrden.Clave(mes);
 
         using var c = baseDatos.Abrir();
@@ -210,10 +226,70 @@ public sealed class ImportadorExcelSeguimiento(BaseDatos baseDatos)
 
             long? ordenId = fila.OrdenPendiente ? null : RegistrarOrden(c, tx, r.Paciente.Id, fila, claveMes, autor, avisos, ref ordenesNuevas);
             RegistrarMes(c, tx, r.Paciente.Id, claveMes, ordenId, fila, autor);
+            if (fila.Sesiones is { Count: > 0 })
+                MarcarAsistencias(c, tx, r.Paciente.Id, fila, claveMes, autor, avisos, ref marcadas, ref porRevisar);
+            if (fila.Consentimiento is bool ci)
+                c.Execute("UPDATE pacientes SET consentimiento_excel = @v WHERE id = @id AND consentimiento_excel IS NOT @v;",
+                          new { v = ci ? 1 : 0, id = r.Paciente.Id }, tx);
         }
 
         if (simular) tx.Rollback(); else tx.Commit();
-        return new ResumenExcel(filas.Count, actualizados, nuevos, diferencias, completados, ordenesNuevas, avisos);
+        return new ResumenExcel(filas.Count, actualizados, nuevos, diferencias, completados, ordenesNuevas, avisos, marcadas, porRevisar);
+    }
+
+    /// <summary>S1, S2… a las citas del mes en orden (sin las canceladas en el calendario).</summary>
+    private static void MarcarAsistencias(IDbConnection c, IDbTransaction tx, long pacienteId, FilaExcelSeguimiento fila, string claveMes,
+                                          AutorCambio autor, List<string> avisos, ref int marcadas, ref int porRevisar)
+    {
+        var sesiones = fila.Sesiones!;
+        var citas = c.Query<Cita>($"""
+            SELECT {RegistroCitas.Columnas} FROM citas
+            WHERE paciente_id = @pacienteId AND eliminada = 0 AND estado <> 'CANCELADA' AND substr(inicio, 1, 7) = @claveMes
+            ORDER BY inicio;
+            """, new { pacienteId, claveMes }, tx).ToList();
+        int sobran = sesiones.Skip(citas.Count).Count(s => s is not null);
+        if (sobran > 0)
+            avisos.Add($"Fila {fila.Fila} ({fila.Nombre}): el Excel marca {sesiones.Count(s => s is not null)} sesión(es) y el calendario " +
+                       $"tiene {citas.Count} cita(s) este mes; {sobran} marca(s) no tienen cita y no se importan.");
+
+        for (int i = 0; i < Math.Min(sesiones.Count, citas.Count); i++)
+        {
+            if (sesiones[i] is not bool asistio) continue;
+            var cita = citas[i];
+            var excel = asistio ? EstadoCita.Normal : EstadoCita.NoAsistio;
+            string casilla = $"S{i + 1} ({cita.FechaInicio:dd/MM})";
+
+            RevisionAsistencia? revision = null;
+            if (cita.Marcada is { } marcada && cita.Origen == OrigenAsistencia.App)
+            {
+                if (marcada == excel) continue;
+                revision = new($"{casilla}: en la app está marcada «{RegistroCitas.Texto(marcada)}» y el Excel dice «{RegistroCitas.Texto(excel)}».",
+                               [new(RevisionAsistencia.App, marcada), new(RevisionAsistencia.Excel, excel)]);
+            }
+            else if (RegistroCitas.ConflictoCalendario(excel, cita.EstadoCita) is not null)
+            {
+                revision = new($"{casilla}: el Excel dice «{RegistroCitas.Texto(excel)}» y el calendario dice «{RegistroCitas.Texto(cita.EstadoCita)}».",
+                               [new(RevisionAsistencia.Excel, excel), new(RevisionAsistencia.Calendario, cita.EstadoCita)]);
+            }
+
+            if (revision is not null)
+            {
+                string json = revision.Json();
+                if (cita.AsistenciaRevisar == json) continue;
+                c.Execute("UPDATE citas SET asistencia_revisar = @json WHERE id = @Id;", new { json, cita.Id }, tx);
+                porRevisar++;
+                continue;
+            }
+            if (cita.Marcada == excel && cita.Origen == OrigenAsistencia.Excel && cita.AsistenciaRevisar is null) continue;
+
+            c.Execute("""
+                UPDATE citas SET asistencia = @a, asistencia_origen = 'EXCEL', asistencia_revisar = NULL,
+                                 actualizado_en = strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime')
+                WHERE id = @Id;
+                """, new { a = RegistroCitas.CodigoAsistencia(excel), cita.Id }, tx);
+            RegistroCambios.Registrar(c, tx, autor, "citas", cita.Id, "asistencia", cita.Asistencia, $"{RegistroCitas.CodigoAsistencia(excel)} (Excel)");
+            marcadas++;
+        }
     }
 
     private sealed record OrdenPrevia(long Id, long PacienteId);

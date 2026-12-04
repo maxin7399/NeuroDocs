@@ -30,6 +30,7 @@ public sealed class Entorno : IDisposable
     public ListadosMes Listados { get; }
     public Parametros Parametros { get; }
     public ServicioSeguimiento Seguimiento { get; }
+    public UsoOrdenes UsoOrdenes { get; }
 
     public bool EsPrueba => Modo == ModoEntorno.Prueba;
 
@@ -51,8 +52,11 @@ public sealed class Entorno : IDisposable
         Listados = new ListadosMes(baseDatos);
         Parametros = new Parametros(baseDatos);
         Seguimiento = new ServicioSeguimiento(baseDatos);
+        UsoOrdenes = new UsoOrdenes(baseDatos, documentos);
         // Un solo formato para los nombres en la base (los de antes venían en mayúsculas o como los escribió cada fuente).
         Pacientes.UnificarFormatoNombres();
+        // Los consentimientos informados importados antes como informe de pruebas (una sola vez).
+        RegistroDocumentos.CorregirConsentimientos(documentos, Pacientes);
     }
 
     /// <summary>El de todos los días: la base de %AppData% y la carpeta de documentos configurada.</summary>

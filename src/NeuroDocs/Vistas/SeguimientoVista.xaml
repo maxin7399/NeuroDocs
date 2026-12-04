@@ -23,7 +23,7 @@
                         </StackPanel>
                     </Button>
                     <Button Padding="12,6" Margin="0,0,6,4" Click="ImportarExcel_Click"
-                            ToolTip="El Excel de seguimiento que llevabas a mano: completa fichas, órdenes y copagos del mes elegido">
+                            ToolTip="El Excel de seguimiento del mes elegido: marca las asistencias (S1–S5) y completa fichas, órdenes, copagos y consentimiento">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource IconoStyle}" FontSize="12" Text="&#xE9F9;" Margin="0,0,6,0"/>
                             <TextBlock Text="Importar Excel…"/>
@@ -210,8 +210,23 @@
                     <ScrollViewer x:Name="DetalleScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="0,0,6,0">
-                            <TextBlock x:Name="DetalleNombre" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="DetalleDocumento" Style="{StaticResource TextoSecundarioStyle}" Margin="0,2,0,0"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource BotonEnlaceStyle}" Click="CopiarNombre_Click"
+                                        VerticalAlignment="Top" Margin="6,2,0,0" ToolTip="Copiar el nombre" AutomationProperties.Name="Copiar el nombre">
+                                    <TextBlock Style="{StaticResource IconoStyle}" FontSize="13" Text="&#xE8C8;"/>
+                                </Button>
+                                <TextBlock x:Name="DetalleNombre" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            </DockPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                <TextBlock x:Name="DetalleDocumento" Style="{StaticResource TextoSecundarioStyle}" VerticalAlignment="Center"/>
+                                <Button Style="{StaticResource BotonEnlaceStyle}" Click="CopiarDocumento_Click" Margin="6,0,0,0"
+                                        ToolTip="Copiar el número de documento (solo los dígitos)" AutomationProperties.Name="Copiar el número de documento">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource IconoStyle}" FontSize="12" Text="&#xE8C8;" Margin="0,0,4,0"/>
+                                        <TextBlock Text="Copiar número" FontSize="12"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
                             <WrapPanel x:Name="DetalleEtiquetas" Margin="0,6,0,0"/>
 
                             <Border x:Name="EstadoBorder" CornerRadius="12" Padding="12,8" Margin="0,12,0,0" Background="{StaticResource FondoBotonBrush}"
@@ -232,7 +247,7 @@
                             </ItemsControl>
 
                             <TextBlock Text="Citas" FontWeight="SemiBold" Margin="0,12,0,0"/>
-                            <TextBlock Text="Toca una cita para marcar si asistió, faltó o se canceló." FontSize="12"
+                            <TextBlock Text="Toca una cita para marcar si asistió, faltó o se canceló, o para quitar la marca. La asistencia la marcan la app y el Excel; el calendario no." FontSize="12"
                                        Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                             <ItemsControl x:Name="CitasLista">
                                 <ItemsControl.ItemTemplate>
@@ -268,6 +283,24 @@
                             <TextBlock x:Name="ObservacionText" Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap"
                                        Margin="0,4,0,0" Visibility="Collapsed"/>
 
+                            <TextBlock Text="Orden de cobro" FontWeight="SemiBold" Margin="0,14,0,4"/>
+                            <Border x:Name="OrdenAvisoBorder" CornerRadius="10" Padding="10,6" Margin="0,0,0,4" Visibility="Collapsed">
+                                <TextBlock x:Name="OrdenAvisoText" TextWrapping="Wrap"/>
+                            </Border>
+                            <TextBlock x:Name="OrdenText" Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap"/>
+                            <StackPanel x:Name="OtraOrdenPanel" Margin="0,6,0,0">
+                                <TextBlock Text="Usar otra orden sin usar de meses anteriores:" FontSize="12" Style="{StaticResource TextoSecundarioStyle}"/>
+                                <ComboBox x:Name="OtraOrdenCombo" HorizontalAlignment="Stretch" Margin="0,2,0,0" DisplayMemberPath="Texto"
+                                          SelectionChanged="OtraOrdenCombo_SelectionChanged" AutomationProperties.Name="Usar otra orden"/>
+                            </StackPanel>
+                            <Button HorizontalAlignment="Left" Padding="10,4" Margin="0,8,0,0" Click="AdjuntarOrden_Click"
+                                    ToolTip="Elegir el PDF de la orden de cobro de este paciente: se revisa que sea suya y se pregunta en qué mes se usa">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource IconoStyle}" FontSize="12" Text="&#xE723;" Margin="0,0,6,0"/>
+                                    <TextBlock Text="Adjuntar orden de cobro…"/>
+                                </StackPanel>
+                            </Button>
+
                             <DockPanel Margin="0,8,0,0">
                                 <TextBlock Text="Sesiones de la orden" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                 <Button DockPanel.Dock="Right" Content="Guardar" Style="{StaticResource BotonEnlaceStyle}" Click="GuardarSesiones_Click"
@@ -275,7 +308,6 @@
                                 <TextBox x:Name="SesionesBox" Width="56" HorizontalAlignment="Left" Padding="6,3"
                                          AutomationProperties.Name="Sesiones mensuales de la orden"/>
                             </DockPanel>
-                            <TextBlock x:Name="OrdenText" Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap" Margin="0,2,0,0"/>
 
                             <TextBlock Text="Solicitud de la orden del mes siguiente" Margin="0,10,0,4"/>
                             <ComboBox x:Name="SolicitudCombo" SelectionChanged="SolicitudCombo_SelectionChanged" HorizontalAlignment="Left" MinWidth="180">
@@ -308,6 +340,19 @@
                                             <Button DockPanel.Dock="Right" Content="Subida" Style="{StaticResource BotonEnlaceStyle}"
                                                     Click="EvolucionSubida_Click" Tag="{Binding Id}"/>
                                             <TextBlock Text="{Binding Texto}" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock Text="Documentos" FontWeight="SemiBold" Margin="0,14,0,4"/>
+                            <ItemsControl x:Name="DocumentosLista">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,1">
+                                            <TextBlock DockPanel.Dock="Left" Text="{Binding Marca}" Width="18" FontWeight="SemiBold"
+                                                       Foreground="{Binding Color}"/>
+                                            <TextBlock Text="{Binding Texto}" TextWrapping="Wrap" Foreground="{Binding Color}"/>
                                         </DockPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

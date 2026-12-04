@@ -88,7 +88,7 @@ public class ClasificadorDocumentosTests
     }
 
     [Fact]
-    public void OrdenDeCobro_ElMesDelNombreManda()
+    public void OrdenDeCobro_SinFechaLegible_UsaElMesDelNombre()
     {
         var lineas = new Lineas()
             .Titulo("ORDEN DE COBRO")
@@ -275,10 +275,13 @@ public class ImportadorCarpetaTests : IDisposable
         Assert.Equal(["2026-12", "2026-11"], _entorno.RegistroDocumentos.DePaciente(p.Existente!.Id).Select(d => d.Mes));
     }
 
-    private string OrdenCobro(string rutaRelativa, string numero, params string[] extra) => Word(rutaRelativa,
+    private string OrdenCobro(string rutaRelativa, string numero, params string[] extra) =>
+        OrdenCobroDel("2026/11/28", rutaRelativa, numero, extra);
+
+    private string OrdenCobroDel(string expedicion, string rutaRelativa, string numero, params string[] extra) => Word(rutaRelativa,
         [
             "ORDEN DE COBRO",
-            "Fecha de Expedición: 2026/11/28             Hora: 09:39:14",
+            $"Fecha de Expedición: {expedicion}             Hora: 09:39:14",
             $"Orden No.: {numero}",
             "CC 1234567",
             "PACIENTE FICTICIO UNO",
@@ -287,15 +290,47 @@ public class ImportadorCarpetaTests : IDisposable
         ]);
 
     [Fact]
+    public void ConsentimientoInformado_NoPasaPorInformeDePruebas()
+    {
+        Ecc("examen.docx");
+        Word("ci firmado.docx",
+            "CONSENTIMIENTO INFORMADO PARA REHABILITACIÓN NEUROPSICOLÓGICA",
+            "*Nombre: Paciente Ficticio Uno",
+            "*Número de identificación: C.C. 1234567, Barranquilla – Atlántico.",
+            "Fecha: 5 de noviembre de 2026",
+            "Autorizo la realización de las sesiones de rehabilitación descritas en este documento.");
+        var importador = new ImportadorCarpeta(_entorno);
+        importador.Importar(importador.Analizar(_origen));
+
+        var guardados = _entorno.RegistroDocumentos.DePaciente(_entorno.Pacientes.Todos().Single().Id);
+        var ci = Assert.Single(guardados, d => d.Tipo == "CONSENTIMIENTO");
+        Assert.EndsWith("PacienteFicticioUnoConsentimientoInformado.docx", ci.RutaDocx);
+        Assert.DoesNotContain(guardados, d => d.Tipo == "EXAMEN");
+    }
+
+    [Fact]
+    public void OrdenDeCobro_ElMesSaleDeLaExpedicion_NoDelNombre()
+    {
+        // «Dicimebre» mal escrito y, aunque estuviera bien, manda la fecha de expedición (28 de octubre → noviembre).
+        Ecc("examen.docx");
+        OrdenCobroDel("2026/10/28", "PacienteOrdRehaDicimebre2026.docx", "2696-000000010");
+        var importador = new ImportadorCarpeta(_entorno);
+        importador.Importar(importador.Analizar(_origen));
+
+        var orden = Assert.Single(_entorno.Ordenes.DePaciente(_entorno.Pacientes.Todos().Single().Id));
+        Assert.Equal("2026-11", orden.Mes);
+    }
+
+    [Fact]
     public void OrdenRepetidaEnDosArchivos_ElAvisoDiceElArchivoYElMesLeido()
     {
-        // La orden de diciembre ya está registrada (como cuando viene del Excel); después aparece la misma orden
-        // en otro archivo cuyo nombre dice noviembre.
+        // La orden de diciembre ya está registrada; después aparece el mismo número en otro archivo cuya expedición
+        // (lo que manda, no el nombre) da noviembre.
         Ecc("examen.docx");
         OrdenCobro(@"Diciembre\PacienteOrdRehaDiciembre2026.docx", "2696-000000009");
         var importador = new ImportadorCarpeta(_entorno);
         Assert.Equal(1, importador.Importar(importador.Analizar(_origen)).Ordenes);
-        OrdenCobro(@"Viejos\PacienteOrdRehaNoviembre2026.docx", "2696-000000009", "Copia escaneada.");
+        OrdenCobroDel("2026/10/28", @"Viejos\PacienteOrdRehaNoviembre2026.docx", "2696-000000009", "Copia escaneada.");
 
         var resumen = importador.Importar(importador.Analizar(_origen));
 

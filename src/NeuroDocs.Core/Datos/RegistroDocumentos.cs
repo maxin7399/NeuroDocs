@@ -3,7 +3,7 @@ using Dapper;
 namespace NeuroDocs.Datos;
 
 /// <summary>Clase de documento del expediente (columna <c>documentos.tipo</c>).</summary>
-public enum ClaseDocumento { Ecc, Cups, OrdenCobro, Examen, Plan, Evolucion, Final }
+public enum ClaseDocumento { Ecc, Cups, OrdenCobro, Examen, Plan, Evolucion, Final, Consentimiento }
 
 /// <summary>Quién redactó el texto de un documento generado.</summary>
 public enum OrigenTexto { Gemini, Claude, Manual }
@@ -85,6 +85,62 @@ public sealed class RegistroDocumentos(BaseDatos baseDatos)
             FROM documentos WHERE paciente_id = @pacienteId
             ORDER BY mes DESC, id DESC;
             """, new { pacienteId }).ToList();
+    }
+
+    /// <summary>
+    /// Consentimientos informados que se importaron como informe de pruebas (antes de la versión que los reconoce): por
+    /// el nombre original o porque su texto dice «consentimiento informado». Se reclasifican y su archivo pasa a
+    /// llamarse «…ConsentimientoInformado». Se hace una sola vez. Devuelve cuántos se corrigieron.
+    /// </summary>
+    public int CorregirConsentimientos(CarpetaDocumentos carpeta, RegistroPacientes pacientes)
+    {
+        var parametros = new Parametros(baseDatos);
+        const string Hecho = "consentimientos_revisados";
+        if (parametros.Obtener(Hecho) == "1") return 0;
+
+        List<DocumentoGuardado> examenes;
+        using (var c = baseDatos.Abrir())
+            examenes = c.Query<DocumentoGuardado>("""
+                SELECT id, paciente_id, ciclo_id, tipo, mes, ruta_pdf, ruta_docx, contenido, origen_texto, sha256, creado_en,
+                       fecha_documento, nombre_original
+                FROM documentos WHERE tipo = 'EXAMEN';
+                """).ToList();
+
+        int corregidos = 0;
+        foreach (var d in examenes)
+        {
+            bool esConsentimiento = Services.TextoUtil.Normalizar(d.NombreOriginal ?? "").Contains("consentimiento");
+            if (!esConsentimiento && d.RutaPdf is { } pdf && carpeta.Existe(pdf))
+            {
+                try
+                {
+                    var lineas = new Services.PdfTextExtractor().ExtractLines(carpeta.Absoluta(pdf));
+                    esConsentimiento = Services.ClasificadorDocumentos.EsConsentimiento(lineas.Select(l => Services.TextoUtil.Normalizar(l.Text)).ToList());
+                }
+                catch (Exception) { /* un PDF dañado se queda como estaba */ }
+            }
+            if (!esConsentimiento || pacientes.Obtener(d.PacienteId) is not { } paciente) continue;
+
+            string? rutaPdf = d.RutaPdf, rutaDocx = d.RutaDocx;
+            var actuales = new[] { d.RutaPdf, d.RutaDocx }.Where(r => r is not null && carpeta.Existe(r)).Cast<string>().ToList();
+            if (actuales.Count > 0 && d.Mes is { } mes)
+            {
+                try
+                {
+                    var nuevas = carpeta.Renombrar(actuales, paciente, mes, CarpetaDocumentos.NombreCompacto(paciente.Nombre) + "ConsentimientoInformado");
+                    rutaPdf = nuevas.FirstOrDefault(r => r.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) ?? rutaPdf;
+                    rutaDocx = nuevas.FirstOrDefault(r => r.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)) ?? rutaDocx;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* queda el nombre anterior */ }
+            }
+            using var c = baseDatos.Abrir();
+            c.Execute("UPDATE documentos SET tipo = 'CONSENTIMIENTO', ruta_pdf = @rutaPdf, ruta_docx = @rutaDocx WHERE id = @Id;",
+                      new { rutaPdf, rutaDocx, d.Id });
+            RegistroCambios.Registrar(c, null, AutorCambio.Importacion, "documentos", d.Id, "tipo", "EXAMEN", "CONSENTIMIENTO");
+            corregidos++;
+        }
+        parametros.Guardar(Hecho, "1", AutorCambio.Importacion);
+        return corregidos;
     }
 
     /// <summary>Todas las rutas relativas registradas: sirven para reconocer la carpeta si la movieron por fuera.</summary>

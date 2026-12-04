@@ -140,7 +140,7 @@ public sealed class ImportadorCarpeta(Entorno entorno)
             {
                 var fecha = File.GetLastWriteTime(ruta);
                 var mesNombre = ClasificadorDocumentos.MesDelNombre(Path.GetFileName(ruta));
-                reconocidos.Add((ruta, sha, new DocumentoReconocido(ClaseDocumento.Examen, numeros[0], null, null,
+                reconocidos.Add((ruta, sha, new DocumentoReconocido(clasificacion.ClaseProbable ?? ClaseDocumento.Examen, numeros[0], null, null,
                     mesNombre ?? new DateOnly(fecha.Year, fecha.Month, 1), mesNombre is null, null, null, null)));
             }
             else
@@ -389,6 +389,7 @@ public sealed class ImportadorCarpeta(Entorno entorno)
             ClaseDocumento.Plan => nombre + "PlanReha" + mes,
             // El informe final lleva «EVM», como el mensual (decisión del profesional, 3 de diciembre de 2026).
             ClaseDocumento.Evolucion or ClaseDocumento.Final => nombre + "EVM" + mes,
+            ClaseDocumento.Consentimiento => nombre + "ConsentimientoInformado",
             _ => nombre + "InformePruebas",
         };
     }

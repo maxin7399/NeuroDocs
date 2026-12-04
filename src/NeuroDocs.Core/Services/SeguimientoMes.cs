@@ -2,9 +2,16 @@ using NeuroDocs.Datos;
 
 namespace NeuroDocs.Services;
 
+/// <summary>De dónde salió la asistencia marcada de una cita.</summary>
+public enum OrigenAsistencia { App, Excel }
+
 /// <summary>Una cita para el cálculo del mes.</summary>
-/// <param name="Manual">La asistencia la marcó el profesional: «asistió» vale aunque la hora aún no haya pasado.</param>
-public sealed record CitaSeguimiento(DateTime Inicio, int Minutos, EstadoCita Estado, long Id = 0, bool Manual = false)
+/// <param name="Calendario">Lo que dice el calendario: solo cuenta su «cancelada» (la cita no existe); su «no asistió»
+/// es una pista, no marca la asistencia.</param>
+/// <param name="Marcada">La asistencia marcada en la app o traída del Excel; nula si nadie la marcó.</param>
+/// <param name="PorRevisar">Dos fuentes no coinciden (Excel, calendario, app) y falta decidir.</param>
+public sealed record CitaSeguimiento(DateTime Inicio, int Minutos, EstadoCita Calendario = EstadoCita.Normal, long Id = 0,
+                                     EstadoCita? Marcada = null, OrigenAsistencia? Origen = null, bool PorRevisar = false)
 {
     /// <summary>La sesión del plan del primer mes: la cita de 30 minutos.</summary>
     public bool EsPlan => Minutos <= 30;
@@ -12,10 +19,12 @@ public sealed record CitaSeguimiento(DateTime Inicio, int Minutos, EstadoCita Es
     public int Sesiones => Math.Max(1, (int)Math.Round(Minutos / 30.0));
 }
 
-public enum EstadoSesion { Asistio, NoAsistio, Agendada, Cancelada }
+/// <summary>SinMarcar: la cita ya pasó y nadie marcó la asistencia (ni la app ni el Excel).</summary>
+public enum EstadoSesion { Asistio, NoAsistio, Agendada, Cancelada, SinMarcar }
 
 /// <summary>Una casilla S1–S5: la fecha de la cita y qué pasó (las canceladas se muestran, pero no cuentan).</summary>
-public sealed record CasillaSesion(DateTime Fecha, EstadoSesion Estado, bool EsPlan, long CitaId = 0, bool Manual = false);
+public sealed record CasillaSesion(DateTime Fecha, EstadoSesion Estado, bool EsPlan, long CitaId = 0,
+                                   OrigenAsistencia? Origen = null, bool PorRevisar = false, EstadoCita Calendario = EstadoCita.Normal);
 
 /// <param name="Citas">Las citas del mes (las canceladas se ignoran).</param>
 /// <param name="Paquete">Sesiones mensuales de la orden (10 por defecto, a veces 8).</param>
@@ -45,7 +54,7 @@ public sealed record ResultadoSeguimiento(
     bool PrimerMes, int PaqueteDelMes,
     bool SeCobra, int Unidades,
     IReadOnlyDictionary<int, int> UnidadesPorDia, int UnidadesArrastradas,
-    bool Cerrado, string Estado, IReadOnlyList<string> Avisos)
+    bool Cerrado, string Estado, IReadOnlyList<string> Avisos, int SinMarcar = 0, int PorRevisar = 0)
 {
     public decimal Valor(decimal valorSesion) => Unidades * valorSesion;
 }
@@ -55,31 +64,38 @@ public sealed record ResultadoSeguimiento(
 /// con 2 o más asistencias se cobra el paquete (las sesiones de las citas del mes, también las de los días en que
 /// faltó, hasta el paquete); con 1 sola asistencia no se cobra nada; en el primer mes se cobra una sesión menos
 /// (la del plan, la cita de 30 min, vale 1); el mes congelado no se cobra y sus citas se cobran con las del siguiente.
+/// La asistencia es la marcada en la app o en el Excel; una cita pasada sin marcar queda pendiente, como una agendada.
 /// </summary>
 public static class SeguimientoMes
 {
     public static ResultadoSeguimiento Calcular(EntradaSeguimiento entrada, DateTime ahora)
     {
-        var citas = entrada.Citas.Where(c => c.Estado != EstadoCita.Cancelada).OrderBy(c => c.Inicio).ToList();
-        var arrastradas = (entrada.Arrastradas ?? []).Where(c => c.Estado != EstadoCita.Cancelada).OrderBy(c => c.Inicio).ToList();
+        EstadoSesion Estado(CitaSeguimiento c) => EstadoDe(c, ahora);
 
-        EstadoSesion Estado(CitaSeguimiento c) => c.Estado switch
-        {
-            EstadoCita.NoAsistio => EstadoSesion.NoAsistio,
-            EstadoCita.Cancelada => EstadoSesion.Cancelada,
-            _ => c.Manual || c.Inicio < ahora ? EstadoSesion.Asistio : EstadoSesion.Agendada,
-        };
+        var citas = entrada.Citas.Where(c => Estado(c) != EstadoSesion.Cancelada).OrderBy(c => c.Inicio).ToList();
+        var arrastradas = (entrada.Arrastradas ?? []).Where(c => Estado(c) != EstadoSesion.Cancelada).OrderBy(c => c.Inicio).ToList();
 
-        var casillas = entrada.Citas.OrderBy(c => c.Inicio).Select(c => new CasillaSesion(c.Inicio, Estado(c), c.EsPlan, c.Id, c.Manual)).ToList();
+        var casillas = entrada.Citas.OrderBy(c => c.Inicio)
+            .Select(c => new CasillaSesion(c.Inicio, Estado(c), c.EsPlan, c.Id, c.Marcada is null ? null : c.Origen, c.PorRevisar, c.Calendario))
+            .ToList();
         var todas = arrastradas.Concat(citas).ToList();
         int asistencias = todas.Count(c => Estado(c) == EstadoSesion.Asistio);
         int inasistencias = todas.Count(c => Estado(c) == EstadoSesion.NoAsistio);
-        int agendadas = todas.Count(c => Estado(c) == EstadoSesion.Agendada);
+        int sinMarcar = todas.Count(c => Estado(c) == EstadoSesion.SinMarcar);
+        // Pendientes: las que vienen y las que ya pasaron sin marcar (pueden ser asistencias o no).
+        int agendadas = todas.Count(c => Estado(c) == EstadoSesion.Agendada) + sinMarcar;
+        int porRevisar = entrada.Citas.Count(c => c.PorRevisar);
         bool cerrado = agendadas == 0;
 
         bool primerMes = entrada.PrimerMes ?? citas.Any(c => c.EsPlan);
         int paquete = Math.Max(0, entrada.Paquete - (primerMes ? 1 : 0));
         var avisos = new List<string>();
+        if (sinMarcar > 0)
+            avisos.Add(sinMarcar == 1 ? "Una cita ya pasó y no tiene la asistencia marcada: márcala aquí o importa el Excel."
+                                      : $"{sinMarcar} citas ya pasaron y no tienen la asistencia marcada: márcalas aquí o importa el Excel.");
+        if (porRevisar > 0)
+            avisos.Add(porRevisar == 1 ? "Una asistencia por revisar: el Excel, el calendario o la app no coinciden."
+                                       : $"{porRevisar} asistencias por revisar: el Excel, el calendario o la app no coinciden.");
 
         int sesionesAgendadas = citas.Sum(c => c.Sesiones);
         if (sesionesAgendadas > paquete)
@@ -88,7 +104,7 @@ public static class SeguimientoMes
             avisos.Add("Tres inasistencias seguidas: según las reglas del programa, el paciente sale.");
 
         ResultadoSeguimiento Sin(string estado) => new(casillas, asistencias, inasistencias, agendadas, primerMes, paquete,
-            false, 0, new Dictionary<int, int>(), 0, cerrado, estado, avisos);
+            false, 0, new Dictionary<int, int>(), 0, cerrado, estado, avisos, sinMarcar, porRevisar);
 
         if (citas.Count == 0 && arrastradas.Count == 0) return Sin("Sin citas este mes.");
         if (entrada.Abandono) return Sin("Abandonó: este mes no se cobra.");
@@ -128,8 +144,21 @@ public static class SeguimientoMes
         string estado = (cerrado ? "Se cobra" : "Se cobrará") + $": {unidades} sesión(es)" +
                         (deArrastre > 0 ? $", {deArrastre} del mes congelado anterior" : "") + ".";
         return new ResultadoSeguimiento(casillas, asistencias, inasistencias, agendadas, primerMes, paquete,
-            true, unidades, porDia, deArrastre, cerrado, estado, avisos);
+            true, unidades, porDia, deArrastre, cerrado, estado, avisos, sinMarcar, porRevisar);
     }
+
+    /// <summary>
+    /// Lo marcado manda; sin marca, una cita cancelada en el calendario no cuenta, una que viene está agendada y una que
+    /// ya pasó queda sin marcar. El «no asistió» del calendario no marca nada.
+    /// </summary>
+    public static EstadoSesion EstadoDe(CitaSeguimiento c, DateTime ahora) => c.Marcada switch
+    {
+        EstadoCita.Normal => EstadoSesion.Asistio,
+        EstadoCita.NoAsistio => EstadoSesion.NoAsistio,
+        EstadoCita.Cancelada => EstadoSesion.Cancelada,
+        _ when c.Calendario == EstadoCita.Cancelada => EstadoSesion.Cancelada,
+        _ => c.Inicio < ahora ? EstadoSesion.SinMarcar : EstadoSesion.Agendada,
+    };
 
     private static bool TresSeguidas(List<CitaSeguimiento> citas, Func<CitaSeguimiento, EstadoSesion> estado)
     {
@@ -137,7 +166,7 @@ public static class SeguimientoMes
         foreach (var c in citas)
         {
             var e = estado(c);
-            if (e == EstadoSesion.Agendada) break;
+            if (e is EstadoSesion.Agendada or EstadoSesion.SinMarcar) break;
             seguidas = e == EstadoSesion.NoAsistio ? seguidas + 1 : 0;
             if (seguidas >= 3) return true;
         }

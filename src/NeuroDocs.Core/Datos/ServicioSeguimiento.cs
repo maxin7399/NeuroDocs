@@ -41,7 +41,6 @@ public sealed record ResumenSeguimiento(
 /// </summary>
 public sealed class ServicioSeguimiento(BaseDatos baseDatos)
 {
-    private sealed record CitaFila(long Id, long PacienteId, string Inicio, long Minutos, string Estado, string CamposEditados);
     private sealed record PacienteFila(long Id, string Nombre, string Documento, string TipoDocumento,
                                        string? Modalidad, string? Telefonos, string? TipoCopago, string? FechaInicio);
 
@@ -58,24 +57,23 @@ public sealed class ServicioSeguimiento(BaseDatos baseDatos)
         var hasta = mes.AddMonths(1).ToDateTime(TimeOnly.MinValue);
 
         using var c = baseDatos.Abrir();
-        var citas = c.Query<CitaFila>("""
-            SELECT id, paciente_id, inicio, minutos, estado, campos_editados FROM citas
+        var citas = c.Query<Cita>($"""
+            SELECT {RegistroCitas.Columnas} FROM citas
             WHERE eliminada = 0 AND inicio >= @d AND inicio < @h ORDER BY inicio;
             """, new { d = RegistroCitas.Hora(desde), h = RegistroCitas.Hora(hasta) })
-            .Select(x => (x.PacienteId, Cita: new CitaSeguimiento(DateTime.ParseExact(x.Inicio, RegistroCitas.FormatoHora, System.Globalization.CultureInfo.InvariantCulture), (int)x.Minutos, RegistroCitas.Estado(x.Estado), x.Id, RegistroCitas.EsManual(x.CamposEditados))))
+            .Select(x => (x.PacienteId, Cita: x.ParaSeguimiento()))
             .ToList();
         var meses = c.Query<MesPaciente>($"SELECT {RegistroMeses.Columnas} FROM meses_paciente WHERE mes IN (@clave, @claveAnterior);",
                                          new { clave, claveAnterior }).ToList();
         var estados = meses.Where(m => m.Mes == clave).ToDictionary(m => m.PacienteId);
         var congeladosAntes = meses.Where(m => m.Mes == claveAnterior && m.EstaCongelado).Select(m => m.PacienteId).ToHashSet();
-        var ordenes = c.Query<OrdenGuardada>("""
-            SELECT id, paciente_id, ciclo_id, tipo, numero, fecha_orden, mes, sesiones_mes, meses,
-                   cantidad_autorizada, cie10, documento_id, creado_en
-            FROM ordenes WHERE mes = @clave ORDER BY tipo = 'COBRO' DESC, id DESC;
+        var ordenes = c.Query<OrdenGuardada>($"""
+            SELECT {OrdenGuardada.Columnas}
+            FROM ordenes WHERE mes = @clave AND historial = 0 ORDER BY tipo = 'COBRO' DESC, id DESC;
             """, new { clave }).GroupBy(o => o.PacienteId).ToDictionary(g => g.Key, g => g.First());
         var pendientes = c.Query<(long PacienteId, long N)>("""
             SELECT paciente_id, COUNT(*) FROM citas
-            WHERE eliminada = 0 AND estado = 'NORMAL' AND evolucion = 'PENDIENTE' AND inicio < @ahora GROUP BY paciente_id;
+            WHERE eliminada = 0 AND asistencia = 'ASISTIO' AND evolucion = 'PENDIENTE' AND inicio < @ahora GROUP BY paciente_id;
             """, new { ahora = RegistroCitas.Hora(ahora) }).ToDictionary(x => x.PacienteId, x => (int)x.N);
 
         var delMes = citas.Where(x => x.Cita.Inicio >= inicioMes).ToLookup(x => x.PacienteId, x => x.Cita);
@@ -88,7 +86,7 @@ public sealed class ServicioSeguimiento(BaseDatos baseDatos)
 
         // Ciclo de cada paciente: todas sus citas no canceladas, meses congelados, altas y meses autorizados.
         var todas = c.Query<(long PacienteId, string Inicio)>(
-            "SELECT paciente_id, inicio FROM citas WHERE eliminada = 0 AND estado <> 'CANCELADA' AND paciente_id IN @ids;", new { ids })
+            "SELECT paciente_id, inicio FROM citas WHERE eliminada = 0 AND COALESCE(asistencia, estado) <> 'CANCELADA' AND paciente_id IN @ids;", new { ids })
             .ToLookup(x => x.PacienteId, x => DateTime.ParseExact(x.Inicio, RegistroCitas.FormatoHora, System.Globalization.CultureInfo.InvariantCulture));
         var congelados = c.Query<(long PacienteId, string Mes)>(
             "SELECT paciente_id, mes FROM meses_paciente WHERE congelado = 1 AND paciente_id IN @ids;", new { ids })

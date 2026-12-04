@@ -65,6 +65,18 @@ public sealed class Paciente
     public required IReadOnlySet<string> CamposEditados { get; init; }
     /// <summary>De dónde salió el nombre guardado; null en los registrados antes de saberlo.</summary>
     public OrigenDato? NombreOrigen { get; init; }
+    /// <summary>De dónde salió el diagnóstico guardado; null en los de antes de saberlo.</summary>
+    public FuenteClinica? DiagnosticoOrigen { get; init; }
+    public FuenteClinica? Cie10Origen { get; init; }
+    /// <summary>Casilla «CI» del Excel de seguimiento: consentimiento informado firmado (null: el Excel no lo dice).</summary>
+    public bool? ConsentimientoExcel { get; init; }
+
+    public FuenteClinica? Fuente(string columna) => columna switch
+    {
+        ColumnasPaciente.Diagnostico => DiagnosticoOrigen,
+        ColumnasPaciente.Cie10 => Cie10Origen,
+        _ => null,
+    };
     public required string CreadoEn { get; init; }
     public required string ActualizadoEn { get; init; }
 
@@ -82,6 +94,12 @@ public sealed class Paciente
 /// manda la historia clínica, luego el correo de asignación (decisión del profesional, 4 de diciembre de 2026).
 /// </summary>
 public enum OrigenDato { Otro, Asignacion, Historia }
+
+/// <summary>
+/// De dónde viene el diagnóstico o el CIE-10, de menos a más confiable: historia clínica (ECC) > solicitud CUPS >
+/// orden de cobro > otro (Excel). Decisión del profesional, 4 de diciembre de 2026.
+/// </summary>
+public enum FuenteClinica { Otro, OrdenCobro, Cups, Historia }
 
 /// <summary>Un dato del PDF o del correo que no coincide con el guardado: no se aplica, se avisa.</summary>
 public sealed record Diferencia(string Columna, string Etiqueta, string? ValorGuardado, string ValorNuevo, bool EditadoAMano);

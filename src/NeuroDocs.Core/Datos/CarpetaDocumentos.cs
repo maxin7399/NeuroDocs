@@ -110,6 +110,24 @@ public sealed class CarpetaDocumentos(string raiz, string? raizSoloLectura = nul
     }
 
     /// <summary>
+    /// Pasa documentos ya guardados a otra carpeta de mes y otro nombre (la orden de cobro que se usa en otro mes).
+    /// Copia y luego borra el original, salvo que esté en la carpeta real de solo lectura (modo de prueba).
+    /// Devuelve las rutas relativas nuevas, en el mismo orden.
+    /// </summary>
+    public IReadOnlyList<string> Renombrar(IReadOnlyList<string> relativas, Paciente paciente, string mes, string nombreBase)
+    {
+        var absolutas = relativas.Select(Absoluta).ToList();
+        var nuevas = CopiarAlExpediente(absolutas, paciente, mes, nombreBase);
+        for (int i = 0; i < relativas.Count; i++)
+        {
+            string propia = Escritura(relativas[i]);
+            if (!string.Equals(relativas[i], nuevas[i], StringComparison.OrdinalIgnoreCase) && File.Exists(propia))
+                File.Delete(propia);
+        }
+        return nuevas;
+    }
+
+    /// <summary>
     /// Comprueba que se puede escribir en la raíz: crea una carpeta y un archivo de prueba y los borra.
     /// Devuelve null si se puede, o el motivo en palabras para el usuario.
     /// </summary>

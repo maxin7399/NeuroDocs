@@ -16,9 +16,30 @@ public enum EstadoOrden
 
 public sealed record ResultadoOrden(EstadoOrden Estado, long? OrdenId, string Mensaje);
 
+/// <param name="Mes">Mes en que se usa («AAAA-MM»).</param>
+/// <param name="MesOriginal">El mes que tenía al registrarla, si después se usó en otro (orden sin usar que se pasó).</param>
+/// <param name="Historial">1: otra orden la reemplazó en su mes; ya no se usa para cobrar.</param>
 public sealed record OrdenGuardada(
     long Id, long PacienteId, long? CicloId, string Tipo, string? Numero, string? FechaOrden, string? Mes,
-    long? SesionesMes, long? Meses, long? CantidadAutorizada, string? Cie10, long? DocumentoId, string CreadoEn);
+    long? SesionesMes, long? Meses, long? CantidadAutorizada, string? Cie10, long? DocumentoId, string CreadoEn,
+    string? MesOriginal = null, long Historial = 0)
+{
+    public const string Columnas = """
+        id, paciente_id, ciclo_id, tipo, numero, fecha_orden, mes, sesiones_mes, meses,
+        cantidad_autorizada, cie10, documento_id, creado_en, mes_original, historial
+        """;
+
+    /// <summary>El mes propio de la orden: el que se le asignó al registrarla (por su expedición), aunque se use en otro.</summary>
+    public DateOnly? MesPropio => (MesOriginal ?? Mes) is { } m ? MesDeOrden.DesdeClave(m) : null;
+
+    public DateOnly? Expedicion =>
+        DateOnly.TryParseExact(FechaOrden, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                               System.Globalization.DateTimeStyles.None, out var f) ? f : null;
+
+    /// <summary>Meses entre el mes propio de la orden y <paramref name="mes"/> (0: es de ese mes).</summary>
+    public int MesesDeAtraso(DateOnly mes) =>
+        MesPropio is { } propio ? (mes.Year - propio.Year) * 12 + mes.Month - propio.Month : 0;
+}
 
 /// <summary>Órdenes de servicio (CUPS) y de cobro de cada paciente. El número de una orden de cobro se paga una sola vez.</summary>
 public sealed class RegistroOrdenes(BaseDatos baseDatos)
@@ -107,7 +128,27 @@ public sealed class RegistroOrdenes(BaseDatos baseDatos)
 
         RegistroCambios.Registrar(c, tx, autor, "ordenes", nuevaId, null, null,
             $"Orden {(orden.NumeroOrden ?? tipo)} registrada{(claveMes is null ? "" : $" para {MesLegible(claveMes)}")}");
+
+        // Una orden de cobro nueva para un mes que ya tenía otra: la anterior queda como historial (ya no se cobra con
+        // ella). Decisión del profesional, 4 de diciembre de 2026.
+        string? reemplazada = null;
+        if (tipo == "COBRO" && claveMes is not null)
+        {
+            var otras = c.Query<(long Id, string? Numero)>("""
+                SELECT id, numero FROM ordenes
+                WHERE paciente_id = @pacienteId AND tipo = 'COBRO' AND mes = @claveMes AND historial = 0 AND id <> @nuevaId;
+                """, new { pacienteId, claveMes, nuevaId }, tx).ToList();
+            foreach (var (otraId, otroNumero) in otras)
+            {
+                c.Execute("UPDATE ordenes SET historial = 1 WHERE id = @otraId;", new { otraId }, tx);
+                RegistroCambios.Registrar(c, tx, autor, "ordenes", otraId, "historial", "0", "1");
+                reemplazada = otroNumero ?? "sin número";
+            }
+        }
         tx.Commit();
+        if (reemplazada is not null)
+            return new ResultadoOrden(EstadoOrden.Registrada, nuevaId,
+                $"Orden {orden.NumeroOrden ?? ""} registrada para {MesLegible(claveMes!)}. La orden {reemplazada} de ese mes queda como historial.".Replace("Orden  ", "Orden "));
         return new ResultadoOrden(EstadoOrden.Registrada, nuevaId,
             orden.NumeroOrden is null ? "Orden registrada." : $"Orden {orden.NumeroOrden} registrada.");
     }
@@ -137,9 +178,8 @@ public sealed class RegistroOrdenes(BaseDatos baseDatos)
     public IReadOnlyList<OrdenGuardada> DePaciente(long pacienteId)
     {
         using var c = baseDatos.Abrir();
-        return c.Query<OrdenGuardada>("""
-            SELECT id, paciente_id, ciclo_id, tipo, numero, fecha_orden, mes, sesiones_mes, meses,
-                   cantidad_autorizada, cie10, documento_id, creado_en
+        return c.Query<OrdenGuardada>($"""
+            SELECT {OrdenGuardada.Columnas}
             FROM ordenes WHERE paciente_id = @pacienteId
             ORDER BY mes DESC, id DESC;
             """, new { pacienteId }).ToList();

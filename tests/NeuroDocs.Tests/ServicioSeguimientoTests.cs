@@ -135,6 +135,9 @@ public class ServicioSeguimientoTests : IDisposable
     public void Solicitud_YEvolucionesPendientes()
     {
         Importar(Evento("a", 11, 3), Evento("b", 11, 10)); // importado el 1 de noviembre: las dos nacen pendientes
+        // La evolución se pide de las sesiones con la asistencia marcada (Excel o app).
+        foreach (var cita in _citas.Entre(new(2026, 11, 1), new(2026, 12, 1)))
+            _citas.MarcarAsistencia(cita.Id, EstadoCita.Normal, AutorCambio.Usuario);
         _meses.CambiarSolicitud(Paciente(), Noviembre, SolicitudOrden.EnTramite, AutorCambio.Usuario);
 
         var r = _servicio.Calcular(Noviembre, FinDeNoviembre);

@@ -194,6 +194,53 @@ public class ImportadorExcelSeguimientoTests : IDisposable
         Assert.Null(_pacientes.ObtenerPorDocumento(new DocumentoIdentidad("CC", "1234567890")));
     }
 
+    // ───────────── Asistencia: columnas S1…S5 ─────────────
+
+    private const string LauraCal = @"LAURA PEREZ RIOS\,48A\,CC 1234567890\,TEL:3000000000";
+
+    private void Calendario(params (string Uid, int Dia, string Titulo)[] eventos) =>
+        new RegistroCitas(_bd).Importar(LectorCalendario.LeerTexto("BEGIN:VCALENDAR\r\n" + string.Concat(eventos.Select(e =>
+            $"BEGIN:VEVENT\r\nUID:{e.Uid}\r\nDTSTART;TZID=America/Bogota:202611{e.Dia:00}T090000\r\n" +
+            $"DTEND;TZID=America/Bogota:202611{e.Dia:00}T100000\r\nSUMMARY:{e.Titulo}\r\nEND:VEVENT\r\n")) + "END:VCALENDAR\r\n"),
+            null, AutorCambio.Importacion, new DateTime(2026, 12, 1));
+
+    [Fact]
+    public void LasColumnasS_MarcanLaAsistencia_YLoQueNoCoincideQuedaPorRevisar()
+    {
+        // Excel: S1 ✓, S2 ✓, S3 ✗, S4 ✓. El calendario dice «no asistió» en la segunda y en la app se marcó la cuarta.
+        Calendario(("a", 3, LauraCal), ("b", 10, "NO ASISTIO " + LauraCal), ("c", 17, LauraCal), ("d", 24, LauraCal));
+        var citas = new RegistroCitas(_bd);
+        long cuarta = citas.Entre(new(2026, 11, 24), new(2026, 11, 25)).Single().Id;
+        citas.MarcarAsistencia(cuarta, EstadoCita.NoAsistio, AutorCambio.Usuario);
+
+        var fila = Fila("LAURA PEREZ RIOS", 1234567890);
+        fila[6] = "✓"; // consentimiento firmado
+        var r = Importar(Libro(fila));
+
+        var marcadas = citas.Entre(new(2026, 11, 1), new(2026, 12, 1));
+        Assert.Equal([EstadoCita.Normal, null, EstadoCita.NoAsistio, EstadoCita.NoAsistio], marcadas.Select(c => c.Marcada));
+        Assert.Equal(OrigenAsistencia.Excel, marcadas[0].Origen);
+        Assert.Equal(OrigenAsistencia.App, marcadas[3].Origen); // lo de la app no se pisa
+        Assert.Equal(2, r.AsistenciasMarcadas);
+        Assert.Equal(2, r.AsistenciasPorRevisar);
+
+        var revisar = citas.PorRevisar(new(2026, 11, 1), new(2026, 12, 1));
+        Assert.Equal([RevisionAsistencia.Excel, RevisionAsistencia.Calendario], revisar[0].Revision.Opciones.Select(o => o.Fuente));
+        Assert.Contains(revisar[1].Revision.Opciones, o => o.Fuente == RevisionAsistencia.App);
+        Assert.True(_pacientes.Todos().Single().ConsentimientoExcel);
+    }
+
+    [Fact]
+    public void ExcelSinCitas_NoInventaAsistencias_YAvisa()
+    {
+        Calendario(("a", 3, LauraCal));
+
+        var r = Importar(Libro(Fila("LAURA PEREZ RIOS", 1234567890)));
+
+        Assert.Equal(1, r.AsistenciasMarcadas);
+        Assert.Contains(r.Avisos, a => a.Contains("no tienen cita"));
+    }
+
     // ───────────── Excel real (fuera de git) ─────────────
 
     private const string ExcelReal = "../base de seguimiento/PX_CNDC_YIL_NOVIEMBRE_REPARADO.xlsx";
@@ -212,7 +259,8 @@ public class ImportadorExcelSeguimientoTests : IDisposable
 
         Assert.Equal(53, filas.Count);                    // 54 filas con datos, una sin nombre
         Assert.All(filas, f => Assert.NotNull(f.Documento));
-        Assert.Empty(r.Avisos);
+        // Lo único que puede avisar: marcas S del Excel sin cita en el calendario (el calendario no tiene todo).
+        Assert.All(r.Avisos, a => Assert.Contains("no tienen cita", a));
         Assert.True(r.OrdenesNuevas >= 50, $"Órdenes nuevas: {r.OrdenesNuevas}");
         Assert.Equal(53, filas.Count(f => f.Valores[ColumnasPaciente.Telefonos] is not null));
     }

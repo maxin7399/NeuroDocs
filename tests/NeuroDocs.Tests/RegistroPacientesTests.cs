@@ -41,6 +41,37 @@ public class RegistroPacientesTests : IDisposable
 
     // ───────────── Pacientes ─────────────
 
+    private ResultadoRegistro ConDiagnostico(string diagnostico, FuenteClinica fuente) =>
+        _pacientes.Registrar(new DocumentoIdentidad("CC", "1234567890"),
+            new Dictionary<string, string?> { [ColumnasPaciente.Nombre] = "Laura Pérez Ríos", [ColumnasPaciente.Diagnostico] = diagnostico },
+            AutorCambio.Importacion, fuentes: new Dictionary<string, FuenteClinica> { [ColumnasPaciente.Diagnostico] = fuente });
+
+    [Fact]
+    public void Diagnostico_ManDaLaHistoriaClinica_LuegoLaCups_LuegoLaOrdenDeCobro()
+    {
+        var r = ConDiagnostico("Trastorno cognoscitivo leve", FuenteClinica.OrdenCobro);
+        Assert.Equal(FuenteClinica.OrdenCobro, r.Paciente!.Fuente(ColumnasPaciente.Diagnostico));
+
+        // La CUPS está por encima de la orden de cobro: reemplaza sin preguntar.
+        r = ConDiagnostico("Demencia en la enfermedad de Alzheimer", FuenteClinica.Cups);
+        Assert.Empty(r.Diferencias);
+        Assert.Equal("Demencia en la enfermedad de Alzheimer", r.Paciente![ColumnasPaciente.Diagnostico]);
+
+        // La historia clínica, por encima de todo.
+        r = ConDiagnostico("Deterioro cognitivo posterior a ACV", FuenteClinica.Historia);
+        Assert.Empty(r.Diferencias);
+        Assert.Equal(FuenteClinica.Historia, r.Paciente!.Fuente(ColumnasPaciente.Diagnostico));
+
+        // Una fuente menor no lo cambia ni pregunta.
+        r = ConDiagnostico("Otro diagnóstico de la orden", FuenteClinica.OrdenCobro);
+        Assert.Empty(r.Diferencias);
+        Assert.Equal("Deterioro cognitivo posterior a ACV", r.Paciente![ColumnasPaciente.Diagnostico]);
+
+        // Otra historia con otro diagnóstico: eso sí lo decide el profesional.
+        r = ConDiagnostico("Trastorno neurocognoscitivo mayor", FuenteClinica.Historia);
+        Assert.Equal(ColumnasPaciente.Diagnostico, Assert.Single(r.Diferencias).Columna);
+    }
+
     [Fact]
     public void Sincronizar_PacienteNuevo_LoCreaConLosDatosDelEccYLaOrden()
     {

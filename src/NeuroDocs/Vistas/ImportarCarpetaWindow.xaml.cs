@@ -24,7 +24,7 @@ public partial class ImportarCarpetaWindow : Window
         [ClaseDocumento.Ecc] = "Historia clínica", [ClaseDocumento.Cups] = "Solicitud (CUPS)",
         [ClaseDocumento.OrdenCobro] = "Orden de cobro", [ClaseDocumento.Examen] = "Informe de pruebas",
         [ClaseDocumento.Plan] = "Plan de rehabilitación", [ClaseDocumento.Evolucion] = "Informe de evolución",
-        [ClaseDocumento.Final] = "Informe final",
+        [ClaseDocumento.Final] = "Informe final", [ClaseDocumento.Consentimiento] = "Consentimiento informado",
     };
 
     private readonly Entorno _entorno;

@@ -9,19 +9,46 @@ public class SeguimientoMesTests
 {
     private static readonly DateTime FinDeMes = new(2026, 12, 1);
 
+    /// <summary>Una cita con la asistencia marcada (como si viniera del Excel): las reglas de cobro parten de ahí.</summary>
     private static CitaSeguimiento C(int dia, EstadoCita estado = EstadoCita.Normal, int minutos = 60, int mes = 11) =>
-        new(new DateTime(2026, mes, dia, 9, 0, 0), minutos, estado);
+        new(new DateTime(2026, mes, dia, 9, 0, 0), minutos, Marcada: estado, Origen: OrigenAsistencia.Excel);
+
+    /// <summary>Una cita sin marcar: solo lo que dice el calendario.</summary>
+    private static CitaSeguimiento SinMarca(int dia, EstadoCita calendario = EstadoCita.Normal) =>
+        new(new DateTime(2026, 11, dia, 9, 0, 0), 60, calendario);
 
     [Fact]
     public void AsistioMarcadoAMano_CuentaAunqueLaHoraNoHayaPasado()
     {
         var mitad = new DateTime(2026, 11, 15);
-        var hoy = new CitaSeguimiento(new DateTime(2026, 11, 15, 16, 0, 0), 60, EstadoCita.Normal, Id: 7, Manual: true);
-        var r = SeguimientoMes.Calcular(new([C(3), hoy, C(22)]), mitad);
+        var hoy = new CitaSeguimiento(new DateTime(2026, 11, 15, 16, 0, 0), 60, Id: 7, Marcada: EstadoCita.Normal, Origen: OrigenAsistencia.App);
+        var r = SeguimientoMes.Calcular(new([C(3), hoy, SinMarca(22)]), mitad);
 
         Assert.Equal([EstadoSesion.Asistio, EstadoSesion.Asistio, EstadoSesion.Agendada], r.Casillas.Select(c => c.Estado));
         Assert.Equal(7, r.Casillas[1].CitaId);
-        Assert.True(r.Casillas[1].Manual);
+        Assert.Equal(OrigenAsistencia.App, r.Casillas[1].Origen);
+    }
+
+    [Fact]
+    public void CitaPasadaSinMarcar_NoCuentaComoAsistida_YElMesNoSeCierra()
+    {
+        // Antes: pasada la hora, contaba como asistida (el caso de la primera cita de una paciente nueva).
+        var r = SeguimientoMes.Calcular(new([SinMarca(3), SinMarca(10)]), FinDeMes);
+
+        Assert.Equal([EstadoSesion.SinMarcar, EstadoSesion.SinMarcar], r.Casillas.Select(c => c.Estado));
+        Assert.Equal(0, r.Asistencias);
+        Assert.Equal(2, r.SinMarcar);
+        Assert.False(r.Cerrado);
+        Assert.Contains(r.Avisos, a => a.Contains("sin marcar") || a.Contains("no tienen la asistencia marcada"));
+    }
+
+    [Fact]
+    public void ElNoAsistioDelCalendario_NoMarca_PeroSuCanceladaSiNoCuenta()
+    {
+        var r = SeguimientoMes.Calcular(new([SinMarca(3, EstadoCita.NoAsistio), SinMarca(10, EstadoCita.Cancelada)]), FinDeMes);
+
+        Assert.Equal([EstadoSesion.SinMarcar, EstadoSesion.Cancelada], r.Casillas.Select(c => c.Estado));
+        Assert.Equal(0, r.Inasistencias);
     }
 
     [Fact]
@@ -120,7 +147,7 @@ public class SeguimientoMesTests
     public void MesEnCurso_LasAgendadasCuentanParaProyectar()
     {
         var hoy = new DateTime(2026, 11, 12);
-        var r = SeguimientoMes.Calcular(new([C(3), C(10), C(17), C(24), C(28)]), hoy);
+        var r = SeguimientoMes.Calcular(new([C(3), C(10), SinMarca(17), SinMarca(24), SinMarca(28)]), hoy);
 
         Assert.False(r.Cerrado);
         Assert.True(r.SeCobra);
