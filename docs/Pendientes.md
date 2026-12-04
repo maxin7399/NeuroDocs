@@ -140,6 +140,7 @@ Ninguna bloquea la fase 2. Solo confirmar con el profesional, cuando vea la app:
 - **Fase 4, alertas:** órdenes por pedir (día 20), órdenes por vencer («válido hasta»), copagos sin pagar antes de la primera cita del mes, evoluciones sin subir, pacientes sin citas.
 - **Fase 5, MCP para Claude:** que Claude haga casi todo lo que se hace a mano (incluida la redacción de planes e informes, con Gemini de respaldo) y correos vía Gmail al paciente con copia oculta a gerencia.
 - **Fase 6, Mac** (Avalonia), cuando el profesional cambie de equipo.
+  - Elegir carpeta (importador y demás): usar el selector nativo (`StorageProvider.OpenFolderPickerAsync`). En Mac muestra los archivos en gris y solo deja elegir carpetas, como pidió el profesional el 4 de diciembre de 2026. En Windows se dejó el selector de carpetas de siempre: el de Windows no puede mostrar archivos y una ventana propia no serviría en la versión de Mac.
 - **Al final:** búsqueda global y dashboard profesional.
 
 ## 4. Pendientes técnicos (sin urgencia)
