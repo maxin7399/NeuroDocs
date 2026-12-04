@@ -293,7 +293,7 @@ public sealed class ImportadorCarpeta(Entorno entorno)
                     {
                         var r = entorno.Ordenes.Registrar(paciente.Id, orden, d.Datos.Mes, AutorCambio.Importacion, documentoId);
                         if (r.Estado == EstadoOrden.Registrada) ordenes++;
-                        else if (r.Estado == EstadoOrden.Repetida) avisos.Add($"{paciente.Nombre}: {r.Mensaje}");
+                        else if (r.Estado == EstadoOrden.Repetida) avisos.Add(AvisoOrdenRepetida(paciente, d, r));
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -305,6 +305,26 @@ public sealed class ImportadorCarpeta(Entorno entorno)
         }
 
         return new ResumenImportacionCarpeta(nuevos, actualizados, documentos, ordenes, avisos, diferencias, copia, Cancelado: false);
+    }
+
+    /// <summary>
+    /// «Ana Pérez: «Diciembre\orden copia.pdf» (orden de cobro, leída como Enero 2027) trae la orden 2808-1, que ya se usó en
+    /// Diciembre 2026 para este mismo paciente…». Con el archivo y el mes leído se ve si es una copia o un mes mal leído.
+    /// </summary>
+    public static string AvisoOrdenRepetida(Paciente paciente, DocumentoAImportar d, ResultadoOrden r)
+    {
+        string tipo = d.Datos.Clase == ClaseDocumento.OrdenCobro ? "orden de cobro" : "solicitud CUPS";
+        string mes = FormatoFecha.MesAnio(d.Datos.Mes) + (d.Datos.MesAproximado ? ", aproximado por la fecha del archivo" : "");
+        const string prefijo = "Orden repetida: la orden ";
+        string detalle = r.Mensaje.StartsWith(prefijo, StringComparison.Ordinal)
+            ? "la orden " + r.Mensaje[prefijo.Length..].Replace(" ya se usó", ", que ya se usó")
+            : r.Mensaje;
+        bool mismoPaciente = r.Mensaje.Contains("este mismo paciente");
+        if (mismoPaciente) detalle = detalle.Replace(" Esa atención no se paga.", "");
+        return $"{paciente.Nombre}: «{d.RutaRelativa}» ({tipo}, leída como {mes}) trae {detalle}" +
+               (mismoPaciente
+                   ? " Si es la misma orden en otro archivo o el mes se leyó mal, no hay que hacer nada: quedó registrada una sola vez."
+                   : "");
     }
 
     /// <summary>Copia el documento al expediente con el nombre de la app y lo registra. Si ya estaba, devuelve el registrado.</summary>

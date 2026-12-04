@@ -1,4 +1,4 @@
-using DocumentFormat.OpenXml;
+﻿using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using NeuroDocs.Datos;
@@ -273,6 +273,39 @@ public class ImportadorCarpetaTests : IDisposable
         Assert.Contains(Assert.Single(resumen.Diferencias).Diferencias, d => d.Etiqueta == "Edad");
         // Dos historias del mismo paciente, cada una en su mes.
         Assert.Equal(["2026-12", "2026-11"], _entorno.RegistroDocumentos.DePaciente(p.Existente!.Id).Select(d => d.Mes));
+    }
+
+    private string OrdenCobro(string rutaRelativa, string numero, params string[] extra) => Word(rutaRelativa,
+        [
+            "ORDEN DE COBRO",
+            "Fecha de Expedición: 2026/11/28             Hora: 09:39:14",
+            $"Orden No.: {numero}",
+            "CC 1234567",
+            "PACIENTE FICTICIO UNO",
+            "944301 944301 944301 TERAPIA DE REHABILITACION COGNITIVA (SESION) F067 10",
+            .. extra,
+        ]);
+
+    [Fact]
+    public void OrdenRepetidaEnDosArchivos_ElAvisoDiceElArchivoYElMesLeido()
+    {
+        // La orden de diciembre ya está registrada (como cuando viene del Excel); después aparece la misma orden
+        // en otro archivo cuyo nombre dice noviembre.
+        Ecc("examen.docx");
+        OrdenCobro(@"Diciembre\PacienteOrdRehaDiciembre2026.docx", "2696-000000009");
+        var importador = new ImportadorCarpeta(_entorno);
+        Assert.Equal(1, importador.Importar(importador.Analizar(_origen)).Ordenes);
+        OrdenCobro(@"Viejos\PacienteOrdRehaNoviembre2026.docx", "2696-000000009", "Copia escaneada.");
+
+        var resumen = importador.Importar(importador.Analizar(_origen));
+
+        Assert.Equal(0, resumen.Ordenes);
+        Assert.Single(_entorno.Ordenes.DePaciente(_entorno.Pacientes.Todos().Single().Id));
+        string aviso = Assert.Single(resumen.Avisos);
+        Assert.Contains(@"«Viejos\PacienteOrdRehaNoviembre2026.docx» (orden de cobro, leída como Noviembre 2026)", aviso);
+        Assert.Contains("trae la orden 2696-000000009, que ya se usó en Diciembre 2026 para este mismo paciente", aviso);
+        Assert.Contains("quedó registrada una sola vez", aviso);
+        Assert.DoesNotContain("no se paga", aviso);
     }
 
     [Fact]
