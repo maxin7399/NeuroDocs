@@ -51,6 +51,8 @@ public sealed class Entorno : IDisposable
         Listados = new ListadosMes(baseDatos);
         Parametros = new Parametros(baseDatos);
         Seguimiento = new ServicioSeguimiento(baseDatos);
+        // Un solo formato para los nombres en la base (los de antes venían en mayúsculas o como los escribió cada fuente).
+        Pacientes.UnificarFormatoNombres();
     }
 
     /// <summary>El de todos los días: la base de %AppData% y la carpeta de documentos configurada.</summary>

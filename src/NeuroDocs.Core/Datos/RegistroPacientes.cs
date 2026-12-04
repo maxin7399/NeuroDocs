@@ -81,7 +81,7 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
         valores[ColumnasPaciente.Cie10] = Cie10.Normalizar(orden?.Cie10Codigo);
         valores[ColumnasPaciente.TipoCopago] = orden?.TipoCopago;
 
-        return Registrar(documento, valores, autor, simular);
+        return Registrar(documento, valores, autor, simular, OrigenDato.Historia);
     }
 
     /// <summary>Crea el paciente con el correo de asignación pegado, o completa uno existente (mismo documento).</summary>
@@ -98,7 +98,7 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
             [ColumnasPaciente.Modalidad] = correo.Modalidad,
             [ColumnasPaciente.FechaInicio] = correo.FechaPrimeraCita?.ToString("yyyy-MM-dd"),
             [ColumnasPaciente.FranjaHoraria] = correo.FranjaHoraria,
-        }, autor);
+        }, autor, origen: OrigenDato.Asignacion);
     }
 
     /// <summary>
@@ -107,12 +107,13 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
     /// </summary>
     /// <param name="simular">Hace todo dentro de una transacción que se deshace: sirve para avisar antes de guardar.
     /// Si el paciente es nuevo, el resultado trae <see cref="ResultadoRegistro.Nuevo"/> y ningún paciente.</param>
+    /// <param name="origen">De dónde vienen los datos: decide qué nombre manda si difieren en una letra.</param>
     public ResultadoRegistro Registrar(DocumentoIdentidad documento, IReadOnlyDictionary<string, string?> valores,
-                                       AutorCambio autor, bool simular = false)
+                                       AutorCambio autor, bool simular = false, OrigenDato origen = OrigenDato.Otro)
     {
         using var c = baseDatos.Abrir();
         using var tx = c.BeginTransaction();
-        var resultado = RegistrarEn(c, tx, documento, valores, autor);
+        var resultado = RegistrarEn(c, tx, documento, valores, autor, origen);
         if (simular || !resultado.Exito)
         {
             tx.Rollback();
@@ -127,7 +128,8 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
     /// citas juntos, y en la vista previa deshace todo). No confirma ni deshace la transacción.
     /// </summary>
     internal ResultadoRegistro RegistrarEn(IDbConnection c, IDbTransaction tx, DocumentoIdentidad documento,
-                                           IReadOnlyDictionary<string, string?> valores, AutorCambio autor)
+                                           IReadOnlyDictionary<string, string?> valores, AutorCambio autor,
+                                           OrigenDato origen = OrigenDato.Otro)
     {
         // Solo columnas conocidas, con valor y válidas (un dato raro de un PDF no impide registrar al paciente).
         var limpios = valores
@@ -146,9 +148,10 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
 
             string columnas = string.Join(", ", limpios.Keys);
             string parametros = string.Join(", ", limpios.Keys.Select(k => "@" + k));
+            var datos = new DynamicParameters(limpios.ToDictionary(v => v.Key, v => (object?)v.Value));
+            datos.Add("nombre_origen", CodigoOrigen(origen));
             long id = c.ExecuteScalar<long>(
-                $"INSERT INTO pacientes ({columnas}) VALUES ({parametros}) RETURNING id;",
-                new DynamicParameters(limpios.ToDictionary(v => v.Key, v => (object?)v.Value)), tx);
+                $"INSERT INTO pacientes ({columnas}, nombre_origen) VALUES ({parametros}, @nombre_origen) RETURNING id;", datos, tx);
             RegistroCambios.Registrar(c, tx, autor, "pacientes", id, null, null, $"Paciente creado: {nombre} ({documento})");
             return new ResultadoRegistro(Obtener(c, tx, id), true, [], []);
         }
@@ -171,14 +174,54 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
             {
                 // igual: nada que hacer
             }
-            else if (TextoUtil.Normalizar(Normalizar(columna, actual)!) == TextoUtil.Normalizar(nuevo))
+            else if (ToleranciaDatos.Clave(Normalizar(columna, actual)!) == ToleranciaDatos.Clave(nuevo))
             {
-                // Solo cambian mayúsculas o tildes ("LAURA PEREZ" → "Laura Pérez"): se toma el mejor escrito.
-                // Un valor guardado antes de normalizarlo así ("Said Ahumada.") también se corrige.
+                // Solo cambian mayúsculas, tildes, espacios o signos ("LAURA PEREZ" → "Laura Pérez", "300-1234" → "3001234"):
+                // no se pregunta; se toma el mejor escrito. Un valor guardado sin normalizar ("Said Ahumada.") también se corrige.
                 if (!editado && (Normalizar(columna, actual) != actual || TieneMejorFormato(nuevo, actual)))
                 {
                     Actualizar(c, tx, existente.Id, columna, nuevo);
                     RegistroCambios.Registrar(c, tx, autor, "pacientes", existente.Id, columna, actual, nuevo);
+                }
+            }
+            else if (columna == ColumnasPaciente.Telefonos
+                     && ToleranciaDatos.CompararTelefonos(actual, nuevo) is var tel && tel != ToleranciaDatos.ComparacionTelefonos.Distintos)
+            {
+                // Los mismos números en otro orden o formato: nada. Números nuevos además de los guardados: se agregan
+                // (no se pierde ninguno), salvo que el dato se haya corregido a mano.
+                if (tel == ToleranciaDatos.ComparacionTelefonos.NuevoAgregaNumeros)
+                {
+                    if (editado)
+                    {
+                        diferencias.Add(new Diferencia(columna, campo.Etiqueta, actual, nuevo, editado));
+                    }
+                    else
+                    {
+                        string unidos = ToleranciaDatos.UnirTelefonos(actual, nuevo);
+                        Actualizar(c, tx, existente.Id, columna, unidos);
+                        RegistroCambios.Registrar(c, tx, autor, "pacientes", existente.Id, columna, actual, unidos);
+                        completados.Add($"{campo.Etiqueta} (número nuevo)");
+                    }
+                }
+            }
+            else if (columna == ColumnasPaciente.Nombre && !editado && ToleranciaDatos.NombresParecidos(actual, nuevo))
+            {
+                // El mismo nombre con una letra distinta o sin un apellido: manda la fuente más confiable, sin preguntar.
+                switch (QuienManda(origen, existente.NombreOrigen))
+                {
+                    case Prioridad.Nuevo:
+                        Actualizar(c, tx, existente.Id, columna, nuevo);
+                        ActualizarOrigenNombre(c, tx, existente.Id, origen);
+                        RegistroCambios.Registrar(c, tx, autor, "pacientes", existente.Id, columna, actual, nuevo);
+                        completados.Add(origen == OrigenDato.Historia
+                            ? $"{campo.Etiqueta} (según la historia clínica)"
+                            : $"{campo.Etiqueta} (según el correo de asignación)");
+                        break;
+                    case Prioridad.Guardado:
+                        break;
+                    default:
+                        diferencias.Add(new Diferencia(columna, campo.Etiqueta, actual, nuevo, editado));
+                        break;
                 }
             }
             else
@@ -186,6 +229,12 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
                 diferencias.Add(new Diferencia(columna, campo.Etiqueta, actual, nuevo, editado));
             }
         }
+
+        // Mismo nombre, pero ahora de una fuente más confiable: se anota para las próximas comparaciones.
+        if (limpios.TryGetValue(ColumnasPaciente.Nombre, out var nombreNuevo)
+            && ToleranciaDatos.Clave(existente.Nombre) == ToleranciaDatos.Clave(nombreNuevo)
+            && origen > (existente.NombreOrigen ?? OrigenDato.Otro) && origen != OrigenDato.Otro)
+            ActualizarOrigenNombre(c, tx, existente.Id, origen);
 
         return new ResultadoRegistro(Obtener(c, tx, existente.Id), false, completados, diferencias);
     }
@@ -258,6 +307,60 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
         return true;
     }
 
+    private enum Prioridad { Nuevo, Guardado, Preguntar }
+
+    /// <summary>
+    /// Entre dos nombres parecidos: la historia clínica manda sobre todo; el correo de asignación sobre el Excel y el
+    /// calendario. Si no se sabe de dónde salió el guardado (pacientes de antes), solo la historia clínica lo reemplaza.
+    /// Dos fuentes del mismo nivel que no coinciden se preguntan.
+    /// </summary>
+    private static Prioridad QuienManda(OrigenDato nuevo, OrigenDato? guardado) => (nuevo, guardado) switch
+    {
+        (OrigenDato.Historia, not OrigenDato.Historia) => Prioridad.Nuevo,
+        (OrigenDato.Asignacion, OrigenDato.Otro) => Prioridad.Nuevo,
+        (_, { } g) when g > nuevo => Prioridad.Guardado,
+        _ => Prioridad.Preguntar,
+    };
+
+    private static void ActualizarOrigenNombre(IDbConnection c, IDbTransaction tx, long id, OrigenDato origen) =>
+        c.Execute("UPDATE pacientes SET nombre_origen = @origen WHERE id = @id;", new { origen = CodigoOrigen(origen), id }, tx);
+
+    private static string CodigoOrigen(OrigenDato origen) => origen switch
+    {
+        OrigenDato.Historia => "HISTORIA",
+        OrigenDato.Asignacion => "ASIGNACION",
+        _ => "OTRO",
+    };
+
+    private static OrigenDato? LeerOrigen(string? codigo) => codigo switch
+    {
+        "HISTORIA" => OrigenDato.Historia,
+        "ASIGNACION" => OrigenDato.Asignacion,
+        "OTRO" => OrigenDato.Otro,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Deja todos los nombres guardados con el mismo formato («Laura Marcela Pérez Ríos»). Solo cambia mayúsculas y
+    /// espacios: nunca letras, y nunca toca los archivos. Devuelve cuántos cambió.
+    /// </summary>
+    public int UnificarFormatoNombres()
+    {
+        using var c = baseDatos.Abrir();
+        using var tx = c.BeginTransaction();
+        int cambiados = 0;
+        foreach (var (id, nombre) in c.Query<(long Id, string Nombre)>("SELECT id, nombre FROM pacientes;", transaction: tx).ToList())
+        {
+            string formato = Normalizar(ColumnasPaciente.Nombre, nombre)!;
+            if (formato == nombre) continue;
+            Actualizar(c, tx, id, ColumnasPaciente.Nombre, formato);
+            RegistroCambios.Registrar(c, tx, AutorCambio.Importacion, "pacientes", id, ColumnasPaciente.Nombre, nombre, formato);
+            cambiados++;
+        }
+        tx.Commit();
+        return cambiados;
+    }
+
     // ───────────── Apoyo ─────────────
 
     private static Paciente? Obtener(IDbConnection c, IDbTransaction? tx, long id) =>
@@ -279,6 +382,7 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
             Id = (long)columnas["id"]!,
             Valores = valores,
             CamposEditados = editados.ToHashSet(),
+            NombreOrigen = columnas.TryGetValue("nombre_origen", out var origen) ? LeerOrigen(origen as string) : null,
             CreadoEn = (string)columnas["creado_en"]!,
             ActualizadoEn = (string)columnas["actualizado_en"]!,
         };
@@ -301,7 +405,8 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
         {
             ColumnasPaciente.TipoDocumento or ColumnasPaciente.Modalidad => v.ToUpperInvariant(),
             ColumnasPaciente.Documento => DocumentoIdentidad.SoloDigitos(v),
-            ColumnasPaciente.Nombre => v.TrimEnd('.', ',', ';', ' '), // el ECC cierra cada campo con punto: «Nombre: Said Ahumada.»
+            // El ECC cierra cada campo con punto («Nombre: Said Ahumada.»); en la base, un solo formato: «Said Ahumada».
+            ColumnasPaciente.Nombre => ToleranciaDatos.NombrePropio(v.TrimEnd('.', ',', ';', ' ')),
             ColumnasPaciente.Cie10 => Services.Cie10.Normalizar(v) ?? v.ToUpperInvariant(),
             ColumnasPaciente.TipoCopago => TextoUtil.Normalizar(v).StartsWith("exent") ? "EXENTO" : v.Replace(',', '.').Replace("%", "").Trim(),
             _ => v,

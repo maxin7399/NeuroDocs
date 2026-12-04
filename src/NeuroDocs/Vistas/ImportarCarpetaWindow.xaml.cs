@@ -32,6 +32,7 @@ public partial class ImportarCarpetaWindow : Window
     private readonly ImportadorCarpeta _importador;
     private CancellationTokenSource? _cancelar;
     private AnalisisImportacion? _analisis;
+    private List<FilaRevision> _revision = [];
     private Fase _fase = Fase.Leyendo;
     private bool _cerrarAlTerminar;
 
@@ -119,6 +120,11 @@ public partial class ImportarCarpetaWindow : Window
                                    ? $" {Plural(conDiferencias, "paciente trae", "pacientes traen")} datos distintos a los guardados: no se cambian solos, al terminar podrás revisarlos."
                                    : "");
         }
+
+        int dudas = a.Pacientes.Count(p => p.Duda is not null);
+        if (dudas > 0)
+            ResumenText.Text += $" {Plural(dudas, "paciente tiene", "pacientes tienen")} un número de documento que no cuadra con " +
+                                "uno ya registrado (en rojo): se dejan para revisar salvo que marques «Importar igual».";
 
         PacientesPestana.Content = $"Pacientes ({a.Pacientes.Count})";
         IgnoradosPestana.Content = $"No se importan ({a.Ignorados.Count})";
@@ -216,10 +222,12 @@ public partial class ImportarCarpetaWindow : Window
             (r.Cancelado ? " Lo que faltó se completa importando otra vez la misma carpeta." : "") +
             (r.CopiaPrevia is null ? "" : $"\nCopia de la base antes de importar: {r.CopiaPrevia}");
         AvisosLista.ItemsSource = r.Avisos;
-        RevisionLista.ItemsSource = r.Diferencias.Select(d => new FilaRevision(d)).ToList();
+        _revision = r.Diferencias.Select(d => new FilaRevision(d)).ToList();
+        RevisionLista.ItemsSource = _revision;
+        ActualizarRevision();
 
         CerrarButton.Content = "Cerrar";
-        EstadoText.Text = r.Diferencias.Count > 0 ? "Pulsa «Revisar» para decidir cada dato distinto; lo que no marques se queda como está y puedes revisarlo otra vez." : "";
+        if (r.Diferencias.Count == 0) EstadoText.Text = "";
         if (_analisis is { Ignorados.Count: > 0 }) CopiarIgnoradosButton.Visibility = Visibility.Visible;
     }
 
@@ -231,7 +239,53 @@ public partial class ImportarCarpetaWindow : Window
 
         _entorno.Pacientes.AplicarDiferencias(fila.Datos.Paciente.Id, ventana.Elegidas, AutorCambio.Usuario);
         fila.Aplicar(ventana.Elegidas);
+        ActualizarRevision();
+    }
+
+    /// <summary>Los pacientes con datos por decidir, uno tras otro («Paciente 3 de 28»), con «Omitir» y «Terminar».</summary>
+    private void RevisarTodos_Click(object sender, RoutedEventArgs e)
+    {
+        var pendientes = _revision.Where(f => f.Pendiente).ToList();
+        for (int i = 0; i < pendientes.Count; i++)
+        {
+            var fila = pendientes[i];
+            var ventana = new DiferenciasWindow(fila.Datos.Paciente.Nombre, fila.PorDecidir,
+                                                $"Paciente {i + 1} de {pendientes.Count}") { Owner = this };
+            ventana.ShowDialog();
+            if (ventana.Accion == DiferenciasWindow.Decision.Terminar) break;
+            if (ventana.Accion == DiferenciasWindow.Decision.Usar && ventana.Elegidas.Count > 0)
+            {
+                _entorno.Pacientes.AplicarDiferencias(fila.Datos.Paciente.Id, ventana.Elegidas, AutorCambio.Usuario);
+                fila.Aplicar(ventana.Elegidas);
+            }
+        }
+        ActualizarRevision();
+    }
+
+    /// <summary>Un renglón por dato («Edad: 25 pacientes»), para actualizarlo en todos a la vez o desmarcar casos.</summary>
+    private void PorDato_Click(object sender, RoutedEventArgs e)
+    {
+        var pendientes = _revision.Where(f => f.Pendiente).ToList();
+        var ventana = new DiferenciasPorDatoWindow(pendientes.Select(f => (f.Datos.Paciente, f.PorDecidir)).ToList()) { Owner = this };
+        if (ventana.ShowDialog() != true) return;
+        foreach (var fila in pendientes)
+        {
+            if (!ventana.Elegidas.TryGetValue(fila.Datos.Paciente.Id, out var elegidas) || elegidas.Count == 0) continue;
+            _entorno.Pacientes.AplicarDiferencias(fila.Datos.Paciente.Id, elegidas, AutorCambio.Usuario);
+            fila.Aplicar(elegidas);
+        }
+        ActualizarRevision();
+    }
+
+    private void ActualizarRevision()
+    {
         RevisionLista.Items.Refresh();
+        int pendientes = _revision.Count(f => f.Pendiente);
+        // Con uno solo basta su «Revisar».
+        RevisionAcciones.Visibility = pendientes > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (_revision.Count > 0)
+            EstadoText.Text = pendientes == 0 ? "Todos los datos distintos están decididos."
+                : "Lo que no marques se queda como está; puedes revisarlo otra vez antes de cerrar.";
     }
 
     // ───────────── Cerrar y cancelar ─────────────
@@ -288,6 +342,10 @@ public partial class ImportarCarpetaWindow : Window
         public required string Diferencias { get; init; }
         public Visibility DiferenciasVisibilidad => Diferencias.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         public required IReadOnlyList<FilaDocumento> Documentos { get; init; }
+        public required PacienteAImportar Origen { get; init; }
+        public string Duda => Origen.Duda is null ? "" : Origen.Duda + " El número de documento nunca se corrige solo.";
+        public Visibility DudaVisibilidad => Origen.Duda is null ? Visibility.Collapsed : Visibility.Visible;
+        public bool ImportarIgual { get => Origen.ImportarIgual; set => Origen.ImportarIgual = value; }
 
         public static FilaPaciente Crear(PacienteAImportar p)
         {
@@ -297,9 +355,9 @@ public partial class ImportarCarpetaWindow : Window
             if (ya > 0) partes.Add(ya == 1 ? "1 ya estaba" : $"{ya} ya estaban");
             if (p.Completados.Count > 0) partes.Add("completa: " + string.Join(", ", p.Completados));
 
-            string estado = p.Nuevo ? "Nuevo" : p.TieneCambios ? "Registrado" : "Al día";
-            string fondo = p.Nuevo ? "AcentoSuaveBrush" : p.TieneCambios ? "AvisoInfoFondoBrush" : "FondoSuaveBrush";
-            string texto = p.Nuevo ? "AcentoBrush" : p.TieneCambios ? "AvisoInfoIconoBrush" : "TextoSecundarioBrush";
+            string estado = p.Duda is not null ? "Revisar documento" : p.Nuevo ? "Nuevo" : p.TieneCambios ? "Registrado" : "Al día";
+            string fondo = p.Duda is not null ? "AvisoErrorFondoBrush" : p.Nuevo ? "AcentoSuaveBrush" : p.TieneCambios ? "AvisoInfoFondoBrush" : "FondoSuaveBrush";
+            string texto = p.Duda is not null ? "AvisoErrorIconoBrush" : p.Nuevo ? "AcentoBrush" : p.TieneCambios ? "AvisoInfoIconoBrush" : "TextoSecundarioBrush";
 
             return new FilaPaciente
             {
@@ -312,6 +370,7 @@ public partial class ImportarCarpetaWindow : Window
                 Diferencias = p.Diferencias.Count == 0 ? ""
                     : $"Datos distintos a los guardados: {string.Join(", ", p.Diferencias.Select(x => x.Etiqueta))}. No se cambian solos.",
                 Documentos = p.Documentos.Select(FilaDocumento.Crear).ToList(),
+                Origen = p,
             };
         }
     }

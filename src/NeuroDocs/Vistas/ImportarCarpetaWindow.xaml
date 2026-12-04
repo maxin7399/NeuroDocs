@@ -74,7 +74,23 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <!-- Tras importar: pacientes con datos distintos, para decidir uno por uno -->
+                        <!-- Tras importar: pacientes con datos distintos, para decidir uno por uno, todos seguidos o por dato -->
+                        <WrapPanel x:Name="RevisionAcciones" Margin="0,10,0,0" Visibility="Collapsed">
+                            <Button Margin="0,0,10,4" Click="RevisarTodos_Click"
+                                    ToolTip="Abre los pacientes uno tras otro; puedes omitir los que quieras dejar para después">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource IconoStyle}" FontSize="12" Text="&#xE8FD;" Margin="0,0,6,0"/>
+                                    <TextBlock Text="Revisar todos, uno por uno"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Margin="0,0,10,4" Click="PorDato_Click"
+                                    ToolTip="Un renglón por dato (Edad, Teléfonos…) para actualizarlo en todos los pacientes a la vez">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource IconoStyle}" FontSize="12" Text="&#xE71D;" Margin="0,0,6,0"/>
+                                    <TextBlock Text="Decidir por tipo de dato"/>
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
                         <ItemsControl x:Name="RevisionLista" Margin="0,6,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -117,6 +133,17 @@
                                             </DockPanel>
                                             <TextBlock Text="{Binding Resumen}" Style="{StaticResource TextoSecundarioStyle}"
                                                        TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                            <!-- El número de documento no cuadra con un paciente registrado: nunca se decide solo -->
+                                            <Border Visibility="{Binding DudaVisibilidad}" Background="{StaticResource AvisoErrorFondoBrush}"
+                                                    CornerRadius="8" Padding="10,7" Margin="0,6,0,0">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Duda}" TextWrapping="Wrap"
+                                                               Foreground="{StaticResource AvisoErrorIconoBrush}"/>
+                                                    <CheckBox Content="Importar igual, como paciente aparte" Margin="0,6,0,0"
+                                                              IsChecked="{Binding ImportarIgual}"
+                                                              ToolTip="Sin marcar, este paciente se deja para revisar y no se importa"/>
+                                                </StackPanel>
+                                            </Border>
                                             <TextBlock Text="{Binding Diferencias}" Visibility="{Binding DiferenciasVisibilidad}"
                                                        TextWrapping="Wrap" Margin="0,3,0,0"
                                                        Foreground="{StaticResource AvisoAdvertenciaIconoBrush}"/>

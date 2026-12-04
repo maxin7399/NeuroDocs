@@ -23,11 +23,19 @@ public sealed record DocumentoAImportar(
 /// <param name="Existente">El paciente ya registrado con ese documento, o null si es nuevo.</param>
 /// <param name="Diferencias">Datos que los documentos traen distintos a los guardados: no se cambian solos.</param>
 /// <param name="Completados">Datos vacíos en la base que se completarán.</param>
+/// <param name="Duda">
+/// El número de documento no cuadra con un paciente ya registrado (mismo nombre con otro número, o mismo número con
+/// otro tipo): nunca se tolera. Por defecto el paciente se deja para revisar y no se importa.
+/// </param>
 public sealed record PacienteAImportar(
     string Numero, DocumentoIdentidad? Documento, string Nombre, Paciente? Existente,
     IReadOnlyList<string> Completados, IReadOnlyList<Diferencia> Diferencias, IReadOnlyList<DocumentoAImportar> Documentos,
-    DatosPaciente? DatosPaciente, DatosOrden? DatosOrden)
+    DatosPaciente? DatosPaciente, DatosOrden? DatosOrden, string? Duda = null)
 {
+    /// <summary>Con <see cref="Duda"/>: el profesional revisó y quiere importarlo igual como paciente aparte.</summary>
+    public bool ImportarIgual { get; set; }
+    /// <summary>Se importa ahora: sin duda sobre su documento, o con ella si el profesional lo pidió.</summary>
+    public bool SeImporta => Duda is null || ImportarIgual;
     public bool Nuevo => Existente is null;
     public int DocumentosNuevos => Documentos.Count(d => !d.YaEstaba);
     public int OrdenesNuevas => Documentos.Count(d => d.Orden is { Estado: EstadoOrden.Registrada });
@@ -235,7 +243,26 @@ public sealed class ImportadorCarpeta(Entorno entorno)
                         ?? documentos.Select(d => d.Datos.Nombre).FirstOrDefault(n => n is not null)
                         ?? $"Documento {numero}";
         return new PacienteAImportar(numero, identidad, nombre, existente, completados, diferencias, resultado,
-                                     fuente?.Paciente, ordenDatos);
+                                     fuente?.Paciente, ordenDatos, existente is null ? Duda(identidad, nombre, pacientesBase) : null);
+    }
+
+    /// <summary>
+    /// Un paciente nuevo cuyo documento podría estar mal: ya hay uno con el mismo número y otro tipo (T.I. que pasó a
+    /// C.C., o un error al escribirlo) o con el mismo nombre y otro número. El número nunca se corrige solo.
+    /// </summary>
+    private static string? Duda(DocumentoIdentidad? identidad, string nombre, IReadOnlyList<Paciente> pacientesBase)
+    {
+        if (identidad is not null && pacientesBase.FirstOrDefault(p => p.Documento == identidad.Numero) is { } mismoNumero)
+            return $"Ya hay un paciente con el número {identidad.Numero} pero como {mismoNumero.TipoDocumento}: " +
+                   $"{mismoNumero.Nombre}. Este documento dice {identidad.Tipo}.";
+
+        int palabras = nombre.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        var mismoNombre = pacientesBase.FirstOrDefault(p =>
+            ToleranciaDatos.Clave(p.Nombre) == ToleranciaDatos.Clave(nombre)
+            || (palabras >= 3 && ToleranciaDatos.NombresParecidos(p.Nombre, nombre)));
+        return mismoNombre is null ? null
+            : $"Ya hay un paciente con un nombre igual o parecido y otro número de documento: {mismoNombre.Nombre} " +
+              $"({mismoNombre.TipoDocumento} {mismoNombre.Documento}). Este documento dice {identidad?.ToString() ?? "otro número"}.";
     }
 
     /// <summary>Datos mínimos para registrar a un paciente que solo tiene órdenes: su documento.</summary>
@@ -251,7 +278,7 @@ public sealed class ImportadorCarpeta(Entorno entorno)
     public ResumenImportacionCarpeta Importar(AnalisisImportacion analisis, IProgress<(int Hechos, int Total)>? progreso = null,
                                        CancellationToken ct = default)
     {
-        var porHacer = analisis.Pacientes.Where(p => p.TieneCambios).ToList();
+        var porHacer = analisis.Pacientes.Where(p => p.TieneCambios && p.SeImporta).ToList();
         // Antes de tocar la base: si Windows no deja escribir en la carpeta de documentos, no se importa nada a medias.
         if (porHacer.Any(p => p.DocumentosNuevos > 0) && entorno.Documentos.ProbarEscritura() is { } motivo)
             throw new CarpetaSinEscrituraException(motivo);
@@ -259,6 +286,8 @@ public sealed class ImportadorCarpeta(Entorno entorno)
         var avisos = new List<string>();
         var diferencias = new List<DiferenciasPaciente>();
         int nuevos = 0, actualizados = 0, documentos = 0, ordenes = 0, hechos = 0;
+        foreach (var p in analisis.Pacientes.Where(p => !p.SeImporta))
+            avisos.Add($"{p.Nombre}: se dejó para revisar, no se importó. {p.Duda}");
         // Sin nada nuevo que guardar, sus datos distintos igual se ofrecen para revisar.
         foreach (var p in analisis.Pacientes.Where(p => !p.TieneCambios && p.Existente is not null && p.Diferencias.Count > 0))
             diferencias.Add(new DiferenciasPaciente(p.Existente!, p.Diferencias));

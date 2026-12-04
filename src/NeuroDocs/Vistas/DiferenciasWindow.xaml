@@ -11,13 +11,21 @@
                 <TextBlock Style="{StaticResource IconoStyle}" Text="&#xE8EE;" FontSize="18" Margin="0,0,12,0"
                            Foreground="{StaticResource BarraTextoBrush}"/>
                 <TextBlock x:Name="TituloText" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource BarraTextoBrush}"/>
+                <TextBlock x:Name="ProgresoText" FontSize="13" Margin="14,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"
+                           Foreground="{StaticResource BarraTextoSuaveBrush}"/>
             </StackPanel>
         </Border>
 
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="22,14,22,20">
-            <Button Content="Dejar lo guardado" IsCancel="True" Margin="0,0,10,0"/>
-            <Button Content="Usar los marcados" Style="{StaticResource BotonPrincipalStyle}" IsDefault="True" Click="AplicarButton_Click"/>
-        </StackPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="22,14,22,20">
+            <!-- En «Revisar todos»: terminar la ronda (lo que falte queda por decidir) -->
+            <Button x:Name="TerminarButton" DockPanel.Dock="Left" Content="Terminar" Visibility="Collapsed" Click="TerminarButton_Click"
+                    ToolTip="Deja de revisar; los pacientes que faltan siguen por decidir"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="DejarButton" Content="Dejar lo guardado" IsCancel="True" Margin="0,0,10,0"/>
+                <Button x:Name="UsarButton" Content="Usar los marcados" Style="{StaticResource BotonPrincipalStyle}" IsDefault="True"
+                        Click="AplicarButton_Click"/>
+            </StackPanel>
+        </DockPanel>
 
         <StackPanel Margin="22,16,22,0">
             <TextBlock Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap" Margin="0,0,0,12"

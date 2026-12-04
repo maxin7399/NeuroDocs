@@ -309,6 +309,44 @@ public class ImportadorCarpetaTests : IDisposable
     }
 
     [Fact]
+    public void MismoNombreConOtroNumero_SeDejaParaRevisar_SalvoQueSePidaImportarIgual()
+    {
+        // Ya registrado con otro número (un error al escribirlo en el correo, o es otra persona): nunca se decide solo.
+        _entorno.Pacientes.RegistrarDesdeCorreo("PACIENTE PACIENTE FICTICIO UNO,40A,CC 7654321,TEL:3000000000", AutorCambio.Usuario);
+        Ecc("examen.docx");
+        var importador = new ImportadorCarpeta(_entorno);
+
+        var analisis = importador.Analizar(_origen);
+        var p = Assert.Single(analisis.Pacientes);
+        Assert.Contains("otro número de documento", p.Duda);
+        Assert.Contains("CC 7654321", p.Duda);
+        var resumen = importador.Importar(analisis);
+
+        Assert.Equal(0, resumen.PacientesNuevos);
+        Assert.Contains(resumen.Avisos, a => a.Contains("se dejó para revisar"));
+        Assert.Single(_entorno.Pacientes.Todos());
+
+        var otra = importador.Analizar(_origen);
+        otra.Pacientes.Single().ImportarIgual = true;
+        Assert.Equal(1, importador.Importar(otra).PacientesNuevos);
+        Assert.Equal(2, _entorno.Pacientes.Todos().Count);
+    }
+
+    [Fact]
+    public void MismoNumeroConOtroTipo_SeDejaParaRevisar()
+    {
+        // Tenía tarjeta de identidad y la historia clínica nueva dice cédula.
+        _entorno.Pacientes.RegistrarDesdeCorreo("PACIENTE PACIENTE FICTICIO UNO,17A,TI 1234567,TEL:3000000000", AutorCambio.Usuario);
+        Ecc("examen.docx");
+
+        var p = Assert.Single(new ImportadorCarpeta(_entorno).Analizar(_origen).Pacientes);
+
+        Assert.True(p.Nuevo);
+        Assert.Contains("número 1234567 pero como TI", p.Duda);
+        Assert.False(p.SeImporta);
+    }
+
+    [Fact]
     public void CarpetaDeDocumentosSinEscritura_NoSeImportaNada_YSeExplicaPorQue()
     {
         // Como el «Acceso controlado a carpetas» de Windows sobre Documentos: crear la carpeta del paciente falla.

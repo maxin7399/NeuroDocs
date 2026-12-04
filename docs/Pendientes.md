@@ -18,6 +18,10 @@ Estado al 3 de diciembre de 2026: **versión 1.7.1 publicada** (importador de ca
 - [ ] Que el profesional lo pruebe primero en modo de prueba con su carpeta real y diga qué no se reconoció.
 - [ ] Los PDF escaneados (sin texto) no se pueden leer: quedan en la lista de no importados.
 
+**Sin publicar (en `master`, para la próxima versión; migración 005):** tolerancia en los datos (`ToleranciaDatos`, decisión del profesional del 4 de diciembre de 2026). No se pregunta por diferencias pequeñas: mayúsculas, tildes, espacios, guiones y puntos («300-1234» = «3001234»), teléfonos en otro orden o formato (si el documento trae uno más, se agrega con « / »), y un nombre con una letra distinta o sin un segundo nombre: manda la historia clínica, luego el correo de asignación (`pacientes.nombre_origen`; los registrados antes no tienen origen y el correo pregunta). Los nombres se guardan como nombre propio («Laura Marcela Pérez de la Hoz»), también los ya guardados al abrir la app (`UnificarFormatoNombres`); los archivos no cambian. El número de documento nunca se tolera: un paciente nuevo con el mismo nombre y otro número, o el mismo número con otro tipo (TI → CC), sale en rojo en la vista previa y se deja para revisar salvo que se marque «Importar igual, como paciente aparte». Tras importar, con varios pacientes con datos distintos: «Revisar todos, uno por uno» («Paciente 3 de 28», Omitir, Terminar) y «Decidir por tipo de dato» (un renglón por dato para todos los pacientes, que se abre para desmarcar casos; el nombre y lo corregido a mano empiezan sin marcar).
+
+- [ ] Pasar a TI → CC: hoy se deja para revisar; falta un «es la misma persona, actualizar su documento» (cambia tipo y número del paciente guardado).
+
 ## 1b. Entrega de la 1.5.2 (anterior)
 
 - [ ] Entregar `publish/NeuroDocs-1.5.2.zip` al profesional (aún no había probado la 1.5.0) y que la use unos días con pacientes reales antes de empezar la fase 2.

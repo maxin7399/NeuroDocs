@@ -63,6 +63,8 @@ public sealed class Paciente
     public required IReadOnlyDictionary<string, string?> Valores { get; init; }
     /// <summary>Columnas que el profesional (o Claude) corrigió a mano: un PDF nunca las cambia sin preguntar.</summary>
     public required IReadOnlySet<string> CamposEditados { get; init; }
+    /// <summary>De dónde salió el nombre guardado; null en los registrados antes de saberlo.</summary>
+    public OrigenDato? NombreOrigen { get; init; }
     public required string CreadoEn { get; init; }
     public required string ActualizadoEn { get; init; }
 
@@ -74,6 +76,12 @@ public sealed class Paciente
 
     public override string ToString() => $"{Nombre} ({TipoDocumento} {Documento})";
 }
+
+/// <summary>
+/// De dónde viene un dato, de menos a más confiable para el nombre: si dos fuentes lo escriben con una letra distinta,
+/// manda la historia clínica, luego el correo de asignación (decisión del profesional, 4 de diciembre de 2026).
+/// </summary>
+public enum OrigenDato { Otro, Asignacion, Historia }
 
 /// <summary>Un dato del PDF o del correo que no coincide con el guardado: no se aplica, se avisa.</summary>
 public sealed record Diferencia(string Columna, string Etiqueta, string? ValorGuardado, string ValorNuevo, bool EditadoAMano);
