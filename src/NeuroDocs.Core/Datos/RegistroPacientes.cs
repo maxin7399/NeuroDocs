@@ -141,6 +141,22 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
         limpios[ColumnasPaciente.Documento] = documento.Numero;
 
         var existente = ObtenerPorDocumento(c, tx, documento);
+        var completados = new List<string>();
+        if (existente is null && MismaPersonaConOtroTipo(c, tx, documento, limpios) is { } mismaPersona)
+        {
+            // T.I. y C.C. con el mismo número: es la misma persona. Mayor de edad, queda con C.C. (decisión del
+            // profesional, 4 de diciembre de 2026); un documento viejo con T.I. no le devuelve la tarjeta.
+            limpios[ColumnasPaciente.TipoDocumento] = "CC";
+            if (mismaPersona.TipoDocumento != "CC")
+            {
+                Actualizar(c, tx, mismaPersona.Id, ColumnasPaciente.TipoDocumento, "CC");
+                RegistroCambios.Registrar(c, tx, autor, "pacientes", mismaPersona.Id, ColumnasPaciente.TipoDocumento,
+                                          mismaPersona.TipoDocumento, "CC");
+                completados.Add("Tipo de documento (T.I. → C.C.: ya es mayor de edad)");
+                mismaPersona = Obtener(c, tx, mismaPersona.Id)!;
+            }
+            existente = mismaPersona;
+        }
         if (existente is null)
         {
             if (!limpios.TryGetValue(ColumnasPaciente.Nombre, out var nombre))
@@ -156,7 +172,6 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
             return new ResultadoRegistro(Obtener(c, tx, id), true, [], []);
         }
 
-        var completados = new List<string>();
         var diferencias = new List<Diferencia>();
         foreach (var (columna, nuevo) in limpios)
         {
@@ -202,6 +217,31 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
                         RegistroCambios.Registrar(c, tx, autor, "pacientes", existente.Id, columna, actual, unidos);
                         completados.Add($"{campo.Etiqueta} (número nuevo)");
                     }
+                }
+            }
+            else if (columna == ColumnasPaciente.Edad && ToleranciaDatos.Anios(actual) is int guardada
+                     && ToleranciaDatos.Anios(nuevo) is int leida)
+            {
+                // La edad se decide con la fecha de nacimiento: se queda la que coincide con la calculada hoy.
+                int? calculada = EdadCalculada(limpios, existente);
+                if (guardada == leida || guardada == calculada)
+                {
+                    // Misma edad escrita distinto («48A» y «48 años») o lo guardado ya es lo correcto.
+                    if (!editado && guardada == leida && nuevo.Length > actual.Length)
+                    {
+                        Actualizar(c, tx, existente.Id, columna, nuevo);
+                        RegistroCambios.Registrar(c, tx, autor, "pacientes", existente.Id, columna, actual, nuevo);
+                    }
+                }
+                else if (leida == calculada && !editado)
+                {
+                    Actualizar(c, tx, existente.Id, columna, nuevo);
+                    RegistroCambios.Registrar(c, tx, autor, "pacientes", existente.Id, columna, actual, nuevo);
+                    completados.Add($"{campo.Etiqueta} (según la fecha de nacimiento)");
+                }
+                else
+                {
+                    diferencias.Add(new Diferencia(columna, campo.Etiqueta, actual, nuevo, editado));
                 }
             }
             else if (columna == ColumnasPaciente.Nombre && !editado && ToleranciaDatos.NombresParecidos(actual, nuevo))
@@ -314,6 +354,37 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
     /// calendario. Si no se sabe de dónde salió el guardado (pacientes de antes), solo la historia clínica lo reemplaza.
     /// Dos fuentes del mismo nivel que no coinciden se preguntan.
     /// </summary>
+    /// <summary>Años cumplidos hoy según la fecha de nacimiento (la del documento o la guardada); null si no hay.</summary>
+    private static int? EdadCalculada(IReadOnlyDictionary<string, string> limpios, Paciente? existente)
+    {
+        var nacimiento = ToleranciaDatos.FechaNacimiento(limpios.GetValueOrDefault(ColumnaNacimiento))
+                         ?? ToleranciaDatos.FechaNacimiento(existente?[ColumnaNacimiento]);
+        return nacimiento is { } n ? ToleranciaDatos.EdadEn(n, DateOnly.FromDateTime(DateTime.Today)) : null;
+    }
+
+    private const string ColumnaNacimiento = "lugar_fecha_nacimiento";
+
+    /// <summary>
+    /// El paciente guardado con el mismo número y la otra de T.I. / C.C., si es mayor de edad (por la fecha de
+    /// nacimiento o, si no la hay, por alguna de las edades conocidas). Si es menor o no se sabe, null: se pregunta.
+    /// </summary>
+    private Paciente? MismaPersonaConOtroTipo(IDbConnection c, IDbTransaction tx, DocumentoIdentidad documento,
+                                              IReadOnlyDictionary<string, string> limpios)
+    {
+        string? otro = documento.Tipo switch { "CC" => "TI", "TI" => "CC", _ => null };
+        if (otro is null || ObtenerPorDocumento(c, tx, new DocumentoIdentidad(otro, documento.Numero)) is not { } guardado)
+            return null;
+        return EsMayorDeEdad(limpios, guardado) ? guardado : null;
+    }
+
+    /// <summary>Mayor de edad hoy: por la fecha de nacimiento; sin ella, si el documento o lo guardado dicen 18 o más.</summary>
+    private static bool EsMayorDeEdad(IReadOnlyDictionary<string, string> limpios, Paciente? guardado)
+    {
+        if (EdadCalculada(limpios, guardado) is int calculada) return calculada >= 18;
+        return new[] { limpios.GetValueOrDefault(ColumnasPaciente.Edad), guardado?[ColumnasPaciente.Edad] }
+            .Any(e => ToleranciaDatos.Anios(e) >= 18);
+    }
+
     private static Prioridad QuienManda(OrigenDato nuevo, OrigenDato? guardado) => (nuevo, guardado) switch
     {
         (OrigenDato.Historia, not OrigenDato.Historia) => Prioridad.Nuevo,

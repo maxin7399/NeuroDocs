@@ -333,11 +333,28 @@ public class ImportadorCarpetaTests : IDisposable
     }
 
     [Fact]
-    public void MismoNumeroConOtroTipo_SeDejaParaRevisar()
+    public void TarjetaDeIdentidadQuePasoACedula_MayorDeEdad_EsElMismoPaciente()
     {
-        // Tenía tarjeta de identidad y la historia clínica nueva dice cédula.
+        // Tenía tarjeta de identidad y la historia clínica nueva dice cédula, con 40 años.
         _entorno.Pacientes.RegistrarDesdeCorreo("PACIENTE PACIENTE FICTICIO UNO,17A,TI 1234567,TEL:3000000000", AutorCambio.Usuario);
         Ecc("examen.docx");
+        var importador = new ImportadorCarpeta(_entorno);
+
+        var p = Assert.Single(importador.Analizar(_origen).Pacientes);
+        Assert.False(p.Nuevo);
+        Assert.Null(p.Duda);
+        Assert.Contains("Tipo de documento (T.I. → C.C.: ya es mayor de edad)", p.Completados);
+
+        importador.Importar(importador.Analizar(_origen));
+        var guardado = Assert.Single(_entorno.Pacientes.Todos());
+        Assert.Equal("CC", guardado.TipoDocumento);
+    }
+
+    [Fact]
+    public void MismoNumeroConOtroTipo_MenorDeEdad_SeDejaParaRevisar()
+    {
+        _entorno.Pacientes.RegistrarDesdeCorreo("PACIENTE PACIENTE FICTICIO UNO,16A,TI 1234567,TEL:3000000000", AutorCambio.Usuario);
+        Ecc("examen.docx", edad: "16 años");
 
         var p = Assert.Single(new ImportadorCarpeta(_entorno).Analizar(_origen).Pacientes);
 

@@ -40,6 +40,29 @@ public class ToleranciaDatosTests
         Assert.Equal(ToleranciaDatos.ComparacionTelefonos.Distintos, ToleranciaDatos.CompararTelefonos("3001234567", "3109998877"));
 
     [Theory]
+    [InlineData("48 años", 48)]
+    [InlineData("48A", 48)]
+    [InlineData("7", 7)]
+    [InlineData("sin dato", null)]
+    public void Anios(string edad, int? esperado) => Assert.Equal(esperado, ToleranciaDatos.Anios(edad));
+
+    [Theory]
+    [InlineData("Barranquilla, 12 de marzo de 1985", "1985-03-12")]
+    [InlineData("Soledad – Atlántico, 3 de Septiembre del 2010.", "2010-09-03")]
+    [InlineData("Barranquilla 12/03/1985", "1985-03-12")]
+    [InlineData("1985-03-12", "1985-03-12")]
+    [InlineData("Barranquilla", null)]
+    public void FechaNacimiento(string texto, string? esperado) =>
+        Assert.Equal(esperado, ToleranciaDatos.FechaNacimiento(texto)?.ToString("yyyy-MM-dd"));
+
+    [Fact]
+    public void EdadEn_CuentaLosCumpleanos()
+    {
+        Assert.Equal(40, ToleranciaDatos.EdadEn(new DateOnly(1986, 12, 4), new DateOnly(2026, 12, 4)));
+        Assert.Equal(39, ToleranciaDatos.EdadEn(new DateOnly(1986, 12, 5), new DateOnly(2026, 12, 4)));
+    }
+
+    [Theory]
     [InlineData("Laura Marcela Pérez Ríos", "Laura Marcela Peres Ríos", true)]   // una letra
     [InlineData("Laura Marcela Pérez Ríos", "Laura Pérez Ríos", true)]           // sin el segundo nombre
     [InlineData("Laura Marcela Pérez Ríos", "Andrea Lucía Gómez Ruiz", false)]   // otra persona
@@ -64,15 +87,17 @@ public class ToleranciaRegistroTests : IDisposable
 
     public void Dispose() => _carpeta.Dispose();
 
-    private static DatosPaciente Ecc(string nombre = "Laura Marcela Pérez Ríos", string? telefonos = null)
+    private static DatosPaciente Ecc(string nombre = "Laura Marcela Pérez Ríos", string? telefonos = null,
+                                     string edad = "48 años", string? nacimiento = null, string tipo = "C.C.")
     {
         var campos = new Dictionary<string, string>
         {
             [CamposPaciente.Nombre] = nombre,
-            [CamposPaciente.Identificacion] = "C.C. 1234567890, Barranquilla – Atlántico.",
-            [CamposPaciente.Edad] = "48 años",
+            [CamposPaciente.Identificacion] = $"{tipo} 1234567890, Barranquilla – Atlántico.",
+            [CamposPaciente.Edad] = edad,
         };
         if (telefonos is not null) campos[CamposPaciente.Telefonos] = telefonos;
+        if (nacimiento is not null) campos[CamposPaciente.LugarFechaNacimiento] = nacimiento;
         return new DatosPaciente(campos, []);
     }
 
@@ -159,6 +184,83 @@ public class ToleranciaRegistroTests : IDisposable
         var r = _pacientes.Sincronizar(Ecc("Andrea Lucía Gómez Ruiz"), null, AutorCambio.Usuario);
 
         Assert.Equal(ColumnasPaciente.Nombre, Assert.Single(r.Diferencias).Columna);
+    }
+
+    /// <summary>Nacida hace <paramref name="anios"/> años y 40 días: lejos del cumpleaños, la prueba no depende del día.</summary>
+    private static string Nacida(int anios) =>
+        "Barranquilla, " + DateTime.Today.AddYears(-anios).AddDays(-40).ToString("dd/MM/yyyy");
+
+    [Fact]
+    public void Edad_SeQuedaLaQueCoincideConLaFechaDeNacimiento()
+    {
+        _pacientes.Sincronizar(Ecc(edad: "47 años", nacimiento: Nacida(48)), null, AutorCambio.Usuario);
+
+        var r = _pacientes.Sincronizar(Ecc(edad: "48 años"), null, AutorCambio.Usuario);
+
+        Assert.Empty(r.Diferencias);
+        Assert.Equal("48 años", r.Paciente![ColumnasPaciente.Edad]);
+        Assert.Contains("Edad (según la fecha de nacimiento)", r.Completados);
+    }
+
+    [Fact]
+    public void Edad_ElDocumentoViejoNoCambiaLaCorrecta()
+    {
+        _pacientes.Sincronizar(Ecc(edad: "48 años", nacimiento: Nacida(48)), null, AutorCambio.Usuario);
+
+        var r = _pacientes.Sincronizar(Ecc(edad: "47 años"), null, AutorCambio.Usuario);
+
+        Assert.Empty(r.Diferencias);
+        Assert.Equal("48 años", r.Paciente![ColumnasPaciente.Edad]);
+    }
+
+    [Fact]
+    public void Edad_SinFechaDeNacimientoOSinCoincidir_SePregunta()
+    {
+        _pacientes.Sincronizar(Ecc(edad: "47 años"), null, AutorCambio.Usuario);
+        Assert.Equal(ColumnasPaciente.Edad, Assert.Single(_pacientes.Sincronizar(Ecc(edad: "48 años"), null, AutorCambio.Usuario).Diferencias).Columna);
+
+        var r = _pacientes.Sincronizar(Ecc(edad: "49 años", nacimiento: Nacida(52)), null, AutorCambio.Usuario);
+        Assert.Equal(ColumnasPaciente.Edad, Assert.Single(r.Diferencias).Columna);
+    }
+
+    [Fact]
+    public void Edad_MismaEdadEscritaDistinto_NoEsDiferencia()
+    {
+        Correo("LAURA MARCELA PÉREZ RÍOS"); // «48A»
+
+        var r = _pacientes.Sincronizar(Ecc(edad: "48 años"), null, AutorCambio.Usuario);
+
+        Assert.Empty(r.Diferencias);
+        Assert.Equal("48 años", r.Paciente![ColumnasPaciente.Edad]);
+    }
+
+    [Fact]
+    public void TarjetaDeIdentidadACedula_MayorDeEdad_QuedaConCedula()
+    {
+        long id = _pacientes.Sincronizar(Ecc(tipo: "T.I.", edad: "17 años", nacimiento: Nacida(18)), null, AutorCambio.Usuario).Paciente!.Id;
+
+        var r = _pacientes.Sincronizar(Ecc(edad: "18 años"), null, AutorCambio.Usuario);
+
+        Assert.False(r.Nuevo);
+        Assert.Equal(id, r.Paciente!.Id);
+        Assert.Equal("CC", r.Paciente.TipoDocumento);
+        Assert.Single(_pacientes.Todos());
+
+        // Un documento viejo con la tarjeta no se la devuelve.
+        var viejo = _pacientes.Sincronizar(Ecc(tipo: "T.I.", edad: "17 años"), null, AutorCambio.Usuario);
+        Assert.Equal(id, viejo.Paciente!.Id);
+        Assert.Equal("CC", viejo.Paciente.TipoDocumento);
+    }
+
+    [Fact]
+    public void TarjetaDeIdentidadACedula_MenorDeEdad_NoSeJunta()
+    {
+        _pacientes.Sincronizar(Ecc(tipo: "T.I.", edad: "15 años", nacimiento: Nacida(15)), null, AutorCambio.Usuario);
+
+        var r = _pacientes.Sincronizar(Ecc(edad: "15 años"), null, AutorCambio.Usuario);
+
+        Assert.True(r.Nuevo);
+        Assert.Equal(2, _pacientes.Todos().Count);
     }
 
     [Fact]

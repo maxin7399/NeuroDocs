@@ -221,6 +221,9 @@ public sealed class ImportadorCarpeta(Entorno entorno)
         {
             completados = simulado.Completados;
             diferencias = simulado.Diferencias;
+            // Registrado con el mismo número y la otra de T.I. / C.C., ya mayor de edad: es la misma persona.
+            if (existente is null && !simulado.Nuevo && simulado.Paciente is { } mismo)
+                existente = entorno.Pacientes.Obtener(mismo.Id);
         }
 
         IReadOnlyList<DocumentoGuardado> registrados = existente is null ? [] : entorno.RegistroDocumentos.DePaciente(existente.Id);
