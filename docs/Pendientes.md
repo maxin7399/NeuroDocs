@@ -1,6 +1,6 @@
 # Pendientes de NeuroDocs
 
-Estado al 3 de diciembre de 2026: **versión 1.6.1 publicada** (fase 2 completa más la firma del plan junto al nombre y el diagnóstico sin el cuadro de la viñeta Symbol: seguimiento del mes desde el calendario, asistencia y evoluciones, copago, congelar y abandono, alta y ciclos, listados en Excel, borrar un mes). En desarrollo (sin publicar): **importador de carpetas** (ver abajo). Siguiente: que el profesional la pruebe con diciembre y la fase 3 (cuenta de cobro). Planes: [fase 2](Plan-Fase2-Seguimiento.md), [fase 1](Plan-Fase1-BaseDeDatos.md).
+Estado al 3 de diciembre de 2026: **versión 1.7.0 publicada** (importador de carpetas; guía pública actualizada con las zonas señaladas en cada captura). Antes, 1.6.1 (fase 2 completa más la firma del plan junto al nombre y el diagnóstico sin el cuadro de la viñeta Symbol: seguimiento del mes desde el calendario, asistencia y evoluciones, copago, congelar y abandono, alta y ciclos, listados en Excel, borrar un mes). Siguiente: que el profesional la pruebe con diciembre y la fase 3 (cuenta de cobro). Planes: [fase 2](Plan-Fase2-Seguimiento.md), [fase 1](Plan-Fase1-BaseDeDatos.md).
 
 ## 1. Entrega de la 1.6.1
 
@@ -9,7 +9,9 @@ Estado al 3 de diciembre de 2026: **versión 1.6.1 publicada** (fase 2 completa 
 - [ ] Revisar con él el listado de egresos e ingresos y la lista de afectación severa (Configuración).
 - [ ] Confirmar el criterio de egreso: al cumplir los meses autorizados o con el alta; el abandono también sale como egreso.
 
-## 1a. Importador de carpetas (en desarrollo, para la próxima versión)
+## 1a. Importador de carpetas (1.7.0)
+
+- [ ] Entregar `publish/NeuroDocs-1.7.0.zip` (reemplaza la carpeta de la 1.6.x; la base se actualiza sola, migración 004).
 
 «Importar» en Pacientes: el profesional elige una carpeta (con subcarpetas, en cualquier orden) y la app lee cada PDF y Word por su contenido (`ClasificadorDocumentos`): historia clínica (fecha de la entrevista), CUPS y orden de cobro (fecha de expedición; el mes del nombre del archivo manda, como «OrdRehaDiciembre2026»), plan (emisión), informe de evolución (elaboración; «final» si el nombre lo dice) e informe de pruebas (sin documento: por el nombre completo del paciente). Agrupa por número de documento (`ImportadorCarpeta`), muestra la vista previa por paciente (nuevo o registrado, documentos nuevos, órdenes, datos distintos) y la lista de lo que no se importa con el motivo (otro tipo de archivo, sin texto, sin documento, repetido, solo CUPS sin tipo de documento). Al importar: copia de la base en `copias-importacion`, registra pacientes y órdenes (sin duplicar por número), copia cada archivo con el nombre de la app (PDF y Word del mismo documento juntos) y guarda el nombre original y la fecha del documento (migración 004). Nunca mueve ni borra la carpeta original; los datos distintos no se cambian solos («Revisar»). Importar dos veces no duplica.
 
