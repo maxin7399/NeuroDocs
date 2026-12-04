@@ -309,6 +309,34 @@ public class ImportadorCarpetaTests : IDisposable
     }
 
     [Fact]
+    public void ConsentimientoDelCentro_SeReconocePorSusDatos_AunqueElArchivoNoLoDiga()
+    {
+        // El formato del centro impreso desde el navegador: título «Consentimiento» y los datos como «… Documento del paciente.»;
+        // también trae el documento de la persona responsable, que no es el del paciente.
+        Ecc("examen.docx");
+        Word("escaneado 03-12.docx",
+            "3/12/26, 16:33 Consentimiento",
+            "CENTRO NEUROPSICOLÓGICO DE PRUEBA SAS",
+            "DATOS DEL PACIENTE",
+            "Nombres: PACIENTE FICTICIO No.Documento: 1234567",
+            "Apellidos: UNO",
+            "Yo PACIENTE FICTICIO UNO Nombre del paciente.",
+            "Cédula de ciudadanía Documento del paciente.",
+            "1234567 Documento del paciente.",
+            "Yo PERSONA RESPONSABLE FICTICIA Nombre de la persona responsable.",
+            "Cédula de ciudadanía Tipo de documento de la persona responsable.",
+            "7654321 Documento de la persona responsable.");
+        var importador = new ImportadorCarpeta(_entorno);
+        var analisis = importador.Analizar(_origen);
+        Assert.Empty(analisis.Ignorados);
+        importador.Importar(analisis);
+
+        var guardados = _entorno.RegistroDocumentos.DePaciente(_entorno.Pacientes.Todos().Single().Id);
+        var ci = Assert.Single(guardados, d => d.Tipo == "CONSENTIMIENTO");
+        Assert.EndsWith("PacienteFicticioUnoConsentimiento.docx", ci.RutaDocx);
+    }
+
+    [Fact]
     public void OrdenDeCobro_ElMesSaleDeLaExpedicion_NoDelNombre()
     {
         // «Dicimebre» mal escrito y, aunque estuviera bien, manda la fecha de expedición (28 de octubre → noviembre).

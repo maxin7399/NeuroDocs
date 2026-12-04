@@ -35,7 +35,7 @@ public sealed record Clasificacion(DocumentoReconocido? Documento, string? Motiv
 /// Reconoce los documentos de una carpeta de pacientes por su contenido (no por el nombre del archivo): historia
 /// clínica (ECC), solicitud de orden de servicio (CUPS), orden de cobro, plan de rehabilitación e informe de evolución.
 /// </summary>
-public static class ClasificadorDocumentos
+public static partial class ClasificadorDocumentos
 {
     public const string SinTexto = "No tiene texto (¿es una imagen escaneada?).";
     public const string NoReconocido = "No se reconoció como historia clínica, orden, plan ni informe de evolución.";
@@ -134,6 +134,13 @@ public static class ClasificadorDocumentos
         // Consentimiento informado: por su título (o el nombre del archivo, si el título no se lee).
         if (EsConsentimiento(normalizadas) || Normalizar(nombreArchivo).Contains("consentimiento"))
         {
+            // El formato del centro trae los datos como «7445476 Documento del paciente.»: van antes que lo que lea el
+            // parser de la historia (que podría tomar el documento de la persona responsable).
+            if (IdentidadConsentimiento(normalizadas) is { } delCi)
+            {
+                identidad = delCi.Documento;
+                nombre = delCi.Nombre ?? nombre;
+            }
             if (identidad is null) return new Clasificacion(null, NoReconocido, texto, ClaseDocumento.Consentimiento);
             DateOnly? fechaCi = normalizadas.Select(LeerFecha).FirstOrDefault(f => f is not null);
             return Reconocido(ClaseDocumento.Consentimiento, identidad.Numero, identidad, nombre,
@@ -157,7 +164,42 @@ public static class ClasificadorDocumentos
 
     /// <summary>El título de un consentimiento informado, en las primeras líneas (no una mención dentro de una historia).</summary>
     public static bool EsConsentimiento(IReadOnlyList<string> normalizadas) =>
-        normalizadas.Take(12).Any(t => t.Contains("consentimiento informado"));
+        normalizadas.Take(12).Any(t => t.Contains("consentimiento informado"))
+        // El del centro impreso desde el navegador: «3/12/26, 16:33 Consentimiento» y «… Documento del paciente.».
+        || (normalizadas.Take(3).Any(t => EncabezadoConsentimiento().IsMatch(t))
+            && normalizadas.Any(t => t.EndsWith("documento del paciente.")));
+
+    [GeneratedRegex(@"^(.*\d{1,2}:\d{2}\s*)?consentimiento$")]
+    private static partial Regex EncabezadoConsentimiento();
+
+    [GeneratedRegex(@"^(\d[\d.]{4,})\s+documento del paciente\.?$")]
+    private static partial Regex NumeroDelPaciente();
+
+    [GeneratedRegex(@"no\.?\s*documento:?\s*(\d[\d.]{4,})")]
+    private static partial Regex NoDocumento();
+
+    [GeneratedRegex(@"^yo\s+(.+?)\s+nombre del paciente\.?$")]
+    private static partial Regex NombreDelPaciente();
+
+    /// <summary>
+    /// Documento y nombre del paciente en el consentimiento del centro: «yo NOMBRE nombre del paciente.», «cedula de
+    /// ciudadania documento del paciente.», «7445476 documento del paciente.» (o «no.documento: 7445476» arriba).
+    /// Nunca los de la persona responsable. Null si no los trae.
+    /// </summary>
+    internal static (DocumentoIdentidad Documento, string? Nombre)? IdentidadConsentimiento(IReadOnlyList<string> normalizadas)
+    {
+        string? numero = normalizadas.Select(t => NumeroDelPaciente().Match(t)).FirstOrDefault(m => m.Success)?.Groups[1].Value
+                         ?? normalizadas.Select(t => NoDocumento().Match(t)).FirstOrDefault(m => m.Success)?.Groups[1].Value;
+        if (numero is null) return null;
+        numero = DocumentoIdentidad.SoloDigitos(numero);
+
+        string? tipoTexto = normalizadas.FirstOrDefault(t => t.EndsWith("documento del paciente.") && !char.IsDigit(t[0]));
+        string tipo = DocumentoIdentidad.TryLeer($"{tipoTexto} {numero}", out var leido) ? leido.Tipo : "CC";
+
+        string? nombre = normalizadas.Select(t => NombreDelPaciente().Match(t)).FirstOrDefault(m => m.Success)?.Groups[1].Value;
+        if (nombre is not null) nombre = CultureInfo.GetCultureInfo("es-CO").TextInfo.ToTitleCase(nombre);
+        return (new DocumentoIdentidad(tipo, numero), nombre);
+    }
 
     private static Clasificacion Reconocido(ClaseDocumento clase, string numero, DocumentoIdentidad? documento, string? nombre,
                                             DateOnly? mes, string? fecha, DateTime fechaArchivo,
