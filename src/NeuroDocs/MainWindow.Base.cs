@@ -241,7 +241,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            mensajes.Add($"El paciente quedó registrado, pero no se pudieron copiar los PDF a su carpeta: {ex.Message}");
+            mensajes.Add($"El paciente quedó registrado, pero no se pudieron copiar los PDF a su carpeta: {_entorno.Documentos.ExplicarError(ex)}");
         }
 
         EvaluarEstadoEnBase(lectura.Paciente, lectura.Orden);

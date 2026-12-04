@@ -175,6 +175,14 @@ public partial class ImportarCarpetaWindow : Window
         {
             Resumen = await Task.Run(() => _importador.Importar(analisis, progreso, _cancelar.Token));
         }
+        catch (CarpetaSinEscrituraException ex)
+        {
+            _fase = Fase.Terminado;
+            Dialogo.Mostrar($"{ex.Message}\n\nNo se importó nada. Cuando lo arregles, vuelve a importar la carpeta.",
+                            "Importar carpeta", icono: MessageBoxImage.Warning);
+            Close();
+            return;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
                                        or Microsoft.Data.Sqlite.SqliteException)
         {

@@ -487,6 +487,11 @@ public partial class MainWindow : Window
         if (GuardarEnBase(mostrarResultado: false) is not { } paciente) return;
 
         var carpeta = _entorno.Documentos;
+        if (carpeta.ProbarEscritura() is { } sinEscritura)
+        {
+            MostrarAviso(TipoAviso.Error, sinEscritura);
+            return;
+        }
         string mes = MesDeOrden.Clave(EmisionPlan);
         string relativaPdf = carpeta.RutaRelativa(paciente, mes, nombreBase + ".pdf");
         string rutaPdf = carpeta.PrepararDestino(relativaPdf);

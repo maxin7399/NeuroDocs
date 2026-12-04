@@ -41,6 +41,9 @@ public sealed record AnalisisImportacion(string Carpeta, IReadOnlyList<PacienteA
     public bool HayAlgoQueImportar => Pacientes.Any(p => p.TieneCambios);
 }
 
+/// <summary>No se puede escribir en la carpeta de documentos de los pacientes: no se importó nada.</summary>
+public sealed class CarpetaSinEscrituraException(string mensaje) : IOException(mensaje);
+
 public sealed record DiferenciasPaciente(Paciente Paciente, IReadOnlyList<Diferencia> Diferencias);
 
 public sealed record ResumenImportacionCarpeta(
@@ -249,6 +252,9 @@ public sealed class ImportadorCarpeta(Entorno entorno)
                                        CancellationToken ct = default)
     {
         var porHacer = analisis.Pacientes.Where(p => p.TieneCambios).ToList();
+        // Antes de tocar la base: si Windows no deja escribir en la carpeta de documentos, no se importa nada a medias.
+        if (porHacer.Any(p => p.DocumentosNuevos > 0) && entorno.Documentos.ProbarEscritura() is { } motivo)
+            throw new CarpetaSinEscrituraException(motivo);
         string? copia = porHacer.Count > 0 ? entorno.BaseDatos.CopiarAntesDeImportar() : null; // sin nada que guardar, no hace falta
         var avisos = new List<string>();
         var diferencias = new List<DiferenciasPaciente>();

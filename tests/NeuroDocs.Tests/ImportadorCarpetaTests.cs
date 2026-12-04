@@ -276,6 +276,29 @@ public class ImportadorCarpetaTests : IDisposable
     }
 
     [Fact]
+    public void CarpetaDeDocumentosSinEscritura_NoSeImportaNada_YSeExplicaPorQue()
+    {
+        // Como el «Acceso controlado a carpetas» de Windows sobre Documentos: crear la carpeta del paciente falla.
+        // Aquí se simula con un archivo en el lugar de la carpeta raíz.
+        string raiz = _entorno.Documentos.Raiz;
+        if (Directory.Exists(raiz)) Directory.Delete(raiz, recursive: true);
+        File.WriteAllText(raiz, "no es una carpeta");
+        Ecc("examen.docx");
+        var importador = new ImportadorCarpeta(_entorno);
+        var analisis = importador.Analizar(_origen);
+
+        var ex = Assert.Throws<CarpetaSinEscrituraException>(() => importador.Importar(analisis));
+
+        Assert.Contains("acceso controlado a carpetas", ex.Message);
+        Assert.Contains(raiz, ex.Message);
+        Assert.Empty(_entorno.Pacientes.Todos()); // ni el paciente se registró a medias
+        Assert.NotNull(_entorno.Documentos.ProbarEscritura());
+        File.Delete(raiz);
+        Assert.Null(_entorno.Documentos.ProbarEscritura());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(raiz)); // la prueba no deja rastro
+    }
+
+    [Fact]
     public void SoloCupsDeUnPacienteNuevo_SeIgnoraPorqueFaltaElTipoDeDocumento()
     {
         // Sin historia ni orden de cobro no se sabe si es C.C. o T.I.: no se registra a medias.

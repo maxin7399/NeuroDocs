@@ -109,6 +109,39 @@ public sealed class CarpetaDocumentos(string raiz, string? raizSoloLectura = nul
         }
     }
 
+    /// <summary>
+    /// Comprueba que se puede escribir en la raíz: crea una carpeta y un archivo de prueba y los borra.
+    /// Devuelve null si se puede, o el motivo en palabras para el usuario.
+    /// </summary>
+    public string? ProbarEscritura()
+    {
+        string prueba = Path.Combine(Raiz, $".prueba-escritura-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(prueba);
+            File.WriteAllText(Path.Combine(prueba, "prueba.txt"), "NeuroDocs");
+            Directory.Delete(prueba, recursive: true);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return MotivoSinEscritura(Raiz);
+        }
+    }
+
+    /// <summary>
+    /// Windows no deja escribir en la carpeta. Lo más común es el «Acceso controlado a carpetas» de Seguridad de Windows,
+    /// que protege Documentos (también si está en OneDrive) y responde con errores engañosos como «Could not find file».
+    /// </summary>
+    public static string MotivoSinEscritura(string carpeta) =>
+        $"Windows no deja que NeuroDocs guarde archivos en «{carpeta}». Casi siempre es la protección contra ransomware " +
+        "de Windows, que cuida la carpeta Documentos. Para arreglarlo: Seguridad de Windows → Protección contra virus y amenazas → " +
+        "Protección contra ransomware → «Permitir una aplicación a través del acceso controlado a carpetas» → agrega NeuroDocs.exe. " +
+        "Otra opción: en Configuración, «Mover a otra carpeta» los documentos de los pacientes a una carpeta fuera de Documentos.";
+
+    /// <summary>El mensaje de un error al escribir en el expediente: si la carpeta no admite escritura, la explicación; si no, el error tal cual.</summary>
+    public string ExplicarError(Exception ex) => ProbarEscritura() ?? ex.Message;
+
     public static string Sha256(string ruta)
     {
         using var flujo = File.OpenRead(ruta);
