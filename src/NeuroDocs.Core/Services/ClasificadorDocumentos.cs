@@ -134,7 +134,7 @@ public static partial class ClasificadorDocumentos
         // Consentimiento informado: por su título (o el nombre del archivo, si el título no se lee).
         if (EsConsentimiento(normalizadas) || Normalizar(nombreArchivo).Contains("consentimiento"))
         {
-            // El formato del centro trae los datos como «7445476 Documento del paciente.»: van antes que lo que lea el
+            // El formato del centro trae los datos como «1234567 Documento del paciente.»: van antes que lo que lea el
             // parser de la historia (que podría tomar el documento de la persona responsable).
             if (IdentidadConsentimiento(normalizadas) is { } delCi)
             {
@@ -183,7 +183,7 @@ public static partial class ClasificadorDocumentos
 
     /// <summary>
     /// Documento y nombre del paciente en el consentimiento del centro: «yo NOMBRE nombre del paciente.», «cedula de
-    /// ciudadania documento del paciente.», «7445476 documento del paciente.» (o «no.documento: 7445476» arriba).
+    /// ciudadania documento del paciente.», «1234567 documento del paciente.» (o «no.documento: 1234567» arriba).
     /// Nunca los de la persona responsable. Null si no los trae.
     /// </summary>
     internal static (DocumentoIdentidad Documento, string? Nombre)? IdentidadConsentimiento(IReadOnlyList<string> normalizadas)

@@ -219,7 +219,7 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
             else if (ToleranciaDatos.Clave(Normalizar(columna, actual)!) == ToleranciaDatos.Clave(nuevo))
             {
                 // Solo cambian mayúsculas, tildes, espacios o signos ("LAURA PEREZ" → "Laura Pérez", "300-1234" → "3001234"):
-                // no se pregunta; se toma el mejor escrito. Un valor guardado sin normalizar ("Said Ahumada.") también se corrige.
+                // no se pregunta; se toma el mejor escrito. Un valor guardado sin normalizar ("Laura Pérez.") también se corrige.
                 if (!editado && (Normalizar(columna, actual) != actual || TieneMejorFormato(nuevo, actual)))
                 {
                     Actualizar(c, tx, existente.Id, columna, nuevo);
@@ -553,7 +553,7 @@ public sealed class RegistroPacientes(BaseDatos baseDatos)
         {
             ColumnasPaciente.TipoDocumento or ColumnasPaciente.Modalidad => v.ToUpperInvariant(),
             ColumnasPaciente.Documento => DocumentoIdentidad.SoloDigitos(v),
-            // El ECC cierra cada campo con punto («Nombre: Said Ahumada.»); en la base, un solo formato: «Said Ahumada».
+            // El ECC cierra cada campo con punto («Nombre: Laura Pérez.»); en la base, un solo formato: «Laura Pérez».
             ColumnasPaciente.Nombre => ToleranciaDatos.NombrePropio(v.TrimEnd('.', ',', ';', ' ')),
             ColumnasPaciente.Cie10 => Services.Cie10.Normalizar(v) ?? v.ToUpperInvariant(),
             ColumnasPaciente.TipoCopago => TextoUtil.Normalizar(v).StartsWith("exent") ? "EXENTO" : v.Replace(',', '.').Replace("%", "").Trim(),
