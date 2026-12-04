@@ -11,7 +11,7 @@ Estado al 3 de diciembre de 2026: **versión 1.7.1 publicada** (importador de ca
 
 ## 1a. Importador de carpetas (1.7.0)
 
-- [ ] Entregar `publish/NeuroDocs-1.7.1.zip` (reemplaza la carpeta de la 1.6.x; la base se actualiza sola, migración 004).
+- [ ] Entregar `publish/NeuroDocs-1.8.0.zip` (reemplaza la carpeta anterior; la base se actualiza sola con las migraciones 004 a 007 y antes guarda una copia; al abrirla la primera vez, los archivos guardados se renombran una vez con los estándares de nombre).
 
 «Importar» en Pacientes: el profesional elige una carpeta (con subcarpetas, en cualquier orden) y la app lee cada PDF y Word por su contenido (`ClasificadorDocumentos`): historia clínica (fecha de la entrevista), CUPS y orden de cobro (fecha de expedición; desde migración 006 manda el contenido y el nombre del archivo, como «OrdRehaDiciembre2026», solo si no hay fecha legible), plan (emisión), informe de evolución (elaboración; «final» si el nombre lo dice) e informe de pruebas (sin documento: por el nombre completo del paciente). Agrupa por número de documento (`ImportadorCarpeta`), muestra la vista previa por paciente (nuevo o registrado, documentos nuevos, órdenes, datos distintos) y la lista de lo que no se importa con el motivo (otro tipo de archivo, sin texto, sin documento, repetido, solo CUPS sin tipo de documento). Al importar: copia de la base en `copias-importacion`, registra pacientes y órdenes (sin duplicar por número), copia cada archivo con el nombre de la app (PDF y Word del mismo documento juntos) y guarda el nombre original y la fecha del documento (migración 004). Nunca mueve ni borra la carpeta original; los datos distintos no se cambian solos («Revisar»). Importar dos veces no duplica.
 
