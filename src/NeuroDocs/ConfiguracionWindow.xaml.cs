@@ -63,7 +63,11 @@ public partial class ConfiguracionWindow : Window
                 "Vas a cambiar cómo se llaman los archivos que guarda la app. Al guardar un estándar nuevo, los archivos ya " +
                 "guardados de ese tipo se renombran.", "Continuar", peligro: false, out _))
             return;
-        new Vistas.EstandaresNombreWindow(_entorno) { Owner = this }.ShowDialog();
+        var ventana = new Vistas.EstandaresNombreWindow(_entorno);
+        if (IsVisible) ventana.Owner = this;
+        else ventana.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ventana.ShowDialog();
+        if (!IsVisible) return;
         MostrarEstandares();
     }
 

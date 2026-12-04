@@ -86,7 +86,11 @@ public partial class ConfirmacionContrasena : Window
 
     private void ContrasenaBox_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) Intentar();
+        if (e.Key != Key.Enter) return;
+        // Se marca atendido: si no, el mismo Enter, al cerrarse esta ventana, activa el botón predeterminado de la
+        // ventana de atrás (en Configuración, «Guardar», que la cerraba y hacía caer la app).
+        e.Handled = true;
+        Intentar();
     }
 
     private void Intentar()
