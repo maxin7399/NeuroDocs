@@ -20,6 +20,7 @@ public partial class PacientesVista : UserControl
     private Entorno? _entorno;
     private Paciente? _paciente;
     private readonly Dictionary<string, Control> _editores = new();
+    private static readonly string NL = Environment.NewLine;
     private bool _cargandoFicha; // no marcar cambios mientras se llenan los campos
 
     /// <summary>El profesional pidió un plan (false) o un informe (true) con los documentos guardados del paciente.</summary>
@@ -301,9 +302,20 @@ public partial class PacientesVista : UserControl
     {
         if (_entorno is null || _paciente is null) return;
 
+        // Se confirma antes de cambiar datos del paciente, con lo que había y lo nuevo.
+        var cambiadas = ColumnasCambiadas().ToList();
+        if (cambiadas.Count == 0) return;
+        string Mostrar(string? v) => v is { Length: > 0 } ? $"«{v}»" : "(vacío)";
+        string lista = string.Join(NL, cambiadas.Select(c =>
+            $"• {ColumnasPaciente.Todas.FirstOrDefault(x => x.Columna == c)?.Etiqueta ?? c}: " +
+            $"{Mostrar(_paciente[c])} → {Mostrar(ValorEditor(c))}"));
+        if (Dialogo.Mostrar($"¿Guardar {(cambiadas.Count == 1 ? "este cambio" : $"estos {cambiadas.Count} cambios")} en los datos de {_paciente.Nombre}?{NL}{NL}{lista}",
+                            "Guardar los cambios", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+
         var errores = new List<string>();
         int guardados = 0;
-        foreach (string columna in ColumnasCambiadas().ToList())
+        foreach (string columna in cambiadas)
         {
             if (_entorno.Pacientes.TryEditar(_paciente.Id, columna, ValorEditor(columna), AutorCambio.Usuario, out var error))
                 guardados++;
@@ -533,7 +545,7 @@ public partial class PacientesVista : UserControl
         string carpeta = _entorno.Documentos.Absoluta(_entorno.Documentos.CarpetaPaciente(_paciente));
         if (!Directory.Exists(carpeta))
         {
-            Avisar?.Invoke(NivelAviso.Informacion, "Este paciente todavía no tiene documentos guardados.");
+            Avisar?.Invoke(NivelAviso.Informacion, $"{_paciente.Nombre} todavía no tiene documentos guardados.");
             return;
         }
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{carpeta}\"") { UseShellExecute = true });

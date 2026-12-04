@@ -165,7 +165,9 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="Seguimiento y cobro" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                        <TextBlock Text="Seguimiento y cobro" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                        <TextBlock Style="{StaticResource TextoSecundarioStyle}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Text="Al guardar un cambio aquí se pide la contraseña."/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>

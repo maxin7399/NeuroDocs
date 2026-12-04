@@ -3,6 +3,7 @@ using System.IO;
 using System.Globalization;
 using System.Text;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -25,6 +26,7 @@ public partial class SeguimientoVista : UserControl
     private Entorno? _entorno;
     private DateOnly _mes = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private ResumenSeguimiento? _resumen;
+    private bool _ocultarDinero = AjustesUsuario.Cargar().OcultarDinero;
     private SeguimientoPaciente? _elegido;
     private bool _cargando; // no guardar mientras se llenan los controles
 
@@ -52,6 +54,7 @@ public partial class SeguimientoVista : UserControl
         Etiqueta($"{r.Pacientes.Count} paciente(s)");
         Etiqueta($"{r.Nuevos} nuevo(s)");
         Etiqueta($"{r.SeCobran} se cobran · {r.Unidades} sesiones · {Pesos(r.Total)}", destacada: true);
+        AgregarOjoDinero();
         if (r.SinOrden > 0) Etiqueta($"{r.SinOrden} sin orden", aviso: true);
         if (r.CopagosPendientes > 0) Etiqueta($"{r.CopagosPendientes} copago(s) pendiente(s)", aviso: true);
         int evoluciones = _entorno.Citas.EvolucionesPendientes(DateTime.Now).Count;
@@ -78,6 +81,48 @@ public partial class SeguimientoVista : UserControl
         }
 
         MostrarLista();
+    }
+
+    /// <summary>Dentro de la etiqueta del cobro: el ojo para mostrar u ocultar el dinero (se recuerda al cerrar la app).</summary>
+    private void AgregarOjoDinero()
+    {
+        if (ResumenPanel.Children[^1] is not Border { Child: TextBlock texto } borde) return;
+        borde.Child = null;
+        var boton = new Button
+        {
+            Style = (Style)FindResource("BotonEnlaceStyle"),
+            Padding = new Thickness(0),
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = Cursors.Hand,
+            ToolTip = _ocultarDinero ? "Mostrar el dinero" : "Ocultar el dinero",
+            Content = new TextBlock
+            {
+                Style = (Style)FindResource("IconoStyle"),
+                Text = _ocultarDinero ? "\uE890" : "\uED1A", // ojo / ojo tachado
+                FontSize = 14,
+                Foreground = Pincel("AcentoBrush"),
+            },
+        };
+        AutomationProperties.SetName(boton, _ocultarDinero ? "Mostrar el dinero" : "Ocultar el dinero");
+        boton.Click += (_, _) => CambiarOcultarDinero();
+        var fila = new StackPanel { Orientation = Orientation.Horizontal };
+        fila.Children.Add(texto);
+        fila.Children.Add(boton);
+        borde.Child = fila;
+    }
+
+    private void CambiarOcultarDinero()
+    {
+        _ocultarDinero = !_ocultarDinero;
+        try
+        {
+            var ajustes = AjustesUsuario.Cargar();
+            ajustes.OcultarDinero = _ocultarDinero;
+            ajustes.Guardar();
+        }
+        catch (IOException) { } // si no se pudo guardar, vale para esta vez
+        Recargar();
     }
 
     private void Etiqueta(string texto, bool destacada = false, bool aviso = false, string? ayuda = null)
@@ -549,13 +594,13 @@ public partial class SeguimientoVista : UserControl
         if (orden.NumeroDocumento is { } numero && numero != paciente.Documento)
         {
             if (Dialogo.Mostrar($"Esta orden es del documento {orden.TipoDocumento} {numero}, no de {paciente.Nombre} ({paciente.TipoDocumento} {paciente.Documento}).\n\n" +
-                                "Lo más probable es que sea de otro paciente. ¿Adjuntarla igual a este paciente?",
-                                "La orden no es de este paciente", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                                $"Lo más probable es que sea de otro paciente. ¿Adjuntarla igual a {paciente.Nombre}?",
+                                $"La orden no es de {paciente.Nombre}", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
         }
         else if (orden.NumeroDocumento is null)
         {
-            Avisar?.Invoke(NivelAviso.Advertencia, "La orden no trae el número de documento: revisa que sea de este paciente.");
+            Avisar?.Invoke(NivelAviso.Advertencia, $"La orden no trae el número de documento: revisa que sea de {paciente.Nombre}.");
         }
 
         var propuesto = orden.Tipo == TipoOrden.OrdenCobro && orden.FechaOrden is { } fecha ? MesDeOrden.Proponer(fecha) : _mes;
@@ -1088,7 +1133,7 @@ public partial class SeguimientoVista : UserControl
     private static string FechaLegible(string iso) =>
         DateOnly.TryParseExact(iso, "yyyy-MM-dd", out var f) ? f.ToString("d 'de' MMMM 'de' yyyy", Colombia) : iso;
 
-    private static string Pesos(decimal valor) => "$" + valor.ToString("N0", Colombia);
+    private string Pesos(decimal valor) => _ocultarDinero ? "$ •••" : "$" + valor.ToString("N0", Colombia);
 
     private Brush Pincel(string clave) => (Brush)FindResource(clave);
 

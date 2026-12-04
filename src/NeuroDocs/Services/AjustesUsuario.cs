@@ -31,6 +31,9 @@ public sealed class AjustesUsuario
     /// <summary>Minutos sin uso antes de bloquear la app; 0 = nunca. Sin valor = 15.</summary>
     public int? MinutosBloqueo { get; set; }
 
+    /// <summary>Seguimiento: el dinero (total a cobrar, valor de las sesiones, copagos) se muestra como «$ •••».</summary>
+    public bool OcultarDinero { get; set; }
+
     [JsonIgnore]
     public bool TieneApiKey => !string.IsNullOrEmpty(ApiKeyCifrada);
 

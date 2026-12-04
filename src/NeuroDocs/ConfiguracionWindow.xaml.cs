@@ -85,6 +85,7 @@ public partial class ConfiguracionWindow : Window
         Copago173Box.Text = Pesos(p.ObtenerNumero(Parametros.Copago("17.3"), 0));
         Copago23Box.Text = Pesos(p.ObtenerNumero(Parametros.Copago("23"), 0));
         SeverosBox.Text = AfectacionSevera.Escribir(p.GruposSeveros()).Replace("\n", Environment.NewLine);
+        _parametrosIniciales = FirmaParametros();
     }
 
     private static string Pesos(decimal valor) => valor.ToString("#,0", Colombia);
@@ -100,6 +101,12 @@ public partial class ConfiguracionWindow : Window
         SeverosBox.Text = AfectacionSevera.Escribir(AfectacionSevera.PorDefecto).Replace("\n", Environment.NewLine);
 
     /// <summary>Valida y guarda los parámetros; devuelve el error a mostrar o nulo si todo quedó guardado.</summary>
+    private string _parametrosIniciales = "";
+
+    /// <summary>Lo que hay escrito en «Seguimiento y cobro», para saber si se cambió algo.</summary>
+    private string FirmaParametros() => string.Join("|", ValorSesionBox.Text.Trim(), SesionesDefectoBox.Text.Trim(),
+        Copago115Box.Text.Trim(), Copago173Box.Text.Trim(), Copago23Box.Text.Trim(), SeverosBox.Text.Replace("\r", "").Trim());
+
     private string? GuardarParametros()
     {
         var valores = new (string Clave, TextBox Caja, string Nombre)[]
@@ -122,6 +129,12 @@ public partial class ConfiguracionWindow : Window
         var grupos = AfectacionSevera.Leer(SeverosBox.Text.Replace("\r", ""));
         bool porDefecto = AfectacionSevera.Escribir(grupos) == AfectacionSevera.Escribir(AfectacionSevera.PorDefecto);
         leidos.Add((Parametros.AfectacionSevera, porDefecto ? null : AfectacionSevera.Escribir(grupos)));
+
+        // Cambiar el cobro (valor de la sesión, copagos, sesiones, grupos severos) pide la contraseña.
+        if (FirmaParametros() != _parametrosIniciales &&
+            !Vistas.ConfirmacionContrasena.Pedir("Cambiar el seguimiento y cobro",
+                "Vas a cambiar los valores con los que se calcula el cobro del mes.", "Guardar", peligro: false, out _))
+            return "Los cambios de seguimiento y cobro necesitan la contraseña: no se guardó nada.";
 
         foreach (var (clave, valor) in leidos) _entorno.Parametros.Guardar(clave, valor, AutorCambio.Usuario);
         return null;
