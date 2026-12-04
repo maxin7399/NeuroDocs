@@ -204,8 +204,10 @@ public partial class EstandaresNombreWindow : Window
             mensaje += $"\n\n{r.Errores.Count} no se pudieron renombrar (¿están abiertos?) y quedaron con el nombre anterior:\n" +
                        string.Join("\n", r.Errores.Take(10)) + (r.Errores.Count > 10 ? "\n…" : "") +
                        "\n\nCiérralos y vuelve a abrir esta ventana: «Guardar» sin cambios los renombra.";
+        if (r.AvisosHistoria.Count > 0)
+            mensaje += "\n\n" + string.Join("\n", r.AvisosHistoria.Take(10)) + (r.AvisosHistoria.Count > 10 ? "\n…" : "");
         Dialogo.Mostrar(mensaje, "Nombres de los archivos", MessageBoxButton.OK,
-                        r.Errores.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+                        r.Errores.Count > 0 || r.AvisosHistoria.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
         DialogResult = true;
     }
 }

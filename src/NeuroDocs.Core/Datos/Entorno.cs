@@ -62,6 +62,8 @@ public sealed class Entorno : IDisposable
         RegistroDocumentos.CorregirConsentimientos(documentos, Pacientes);
         // Los archivos guardados antes de los estándares de nombre pasan a ellos (una sola vez).
         Nombres.AplicarUnaVez(documentos);
+        // Las historias guardadas cuyo título dice otro tipo (AD4 guardadas como ECC) se corrigen (una sola vez).
+        Nombres.RevisarTiposHistoriaUnaVez(documentos);
     }
 
     /// <summary>El de todos los días: la base de %AppData% y la carpeta de documentos configurada.</summary>

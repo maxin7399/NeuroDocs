@@ -22,7 +22,11 @@ public sealed record DatoNombre(string Codigo, string Etiqueta, string? FormatoP
 }
 
 /// <summary>Resultado de aplicar los estándares a los archivos ya guardados.</summary>
-public sealed record ResultadoRenombrado(int Renombrados, int SinCambio, IReadOnlyList<string> Errores);
+public sealed record ResultadoRenombrado(int Renombrados, int SinCambio, IReadOnlyList<string> Errores)
+{
+    /// <summary>Historias clínicas cuyo tipo no se reconoció por el título (quedaron por el nombre o como ECC).</summary>
+    public IReadOnlyList<string> AvisosHistoria { get; init; } = [];
+}
 
 /// <summary>
 /// Estándares de nombre de los archivos: una plantilla por tipo, con datos entre llaves y texto libre. Los
@@ -239,6 +243,7 @@ public sealed class EstandaresNombre(BaseDatos baseDatos)
         var cache = new Dictionary<long, Paciente?>();
         int renombrados = 0, sinCambio = 0, hechos = 0;
         var errores = new List<string>();
+        var avisosHistoria = new List<string>();
         foreach (var f in filas)
         {
             progreso?.Report((hechos++, filas.Count));
@@ -250,7 +255,9 @@ public sealed class EstandaresNombre(BaseDatos baseDatos)
             string? historia = f.Subtipo;
             if (f.Tipo == "ECC" && historia is null)
             {
-                historia = TipoHistoria.DesdeArchivo(carpeta.Absoluta(actuales[0]), f.NombreOriginal);
+                var tipo = TipoHistoria.ReconocerArchivo(carpeta.Absoluta(actuales[0]), f.NombreOriginal);
+                historia = tipo.Sigla;
+                if (tipo.Aviso(f.NombreOriginal ?? Path.GetFileName(actuales[0])) is { } aviso) avisosHistoria.Add($"{paciente.Nombre}: {aviso}");
                 using var c = baseDatos.Abrir();
                 c.Execute("UPDATE documentos SET subtipo = @historia WHERE id = @Id;", new { historia, f.Id });
             }
@@ -277,7 +284,7 @@ public sealed class EstandaresNombre(BaseDatos baseDatos)
             }
         }
         progreso?.Report((filas.Count, filas.Count));
-        return new ResultadoRenombrado(renombrados, sinCambio, errores);
+        return new ResultadoRenombrado(renombrados, sinCambio, errores) { AvisosHistoria = avisosHistoria };
     }
 
     /// <summary>
@@ -292,5 +299,44 @@ public sealed class EstandaresNombre(BaseDatos baseDatos)
         var r = AplicarATodos(carpeta, autor: AutorCambio.Importacion);
         parametros.Guardar(Hecho, "1", AutorCambio.Importacion);
         return r;
+    }
+
+    /// <summary>
+    /// Una sola vez: las historias clínicas ya guardadas cuyo título dice otro tipo que el guardado (las «PRUEBA
+    /// COGNITIVA – AYUDA DIAGNÓSTICA» que quedaron como ECC por el nombre del archivo son AD4; cualquier «Ayuda
+    /// diagnóstica» es una AD) se corrigen y se renombran. Si el título no dice nada, se deja lo que había. Devuelve cuántas se corrigieron.
+    /// </summary>
+    public int RevisarTiposHistoriaUnaVez(CarpetaDocumentos carpeta)
+    {
+        var parametros = new Parametros(baseDatos);
+        const string Hecho = "tipos_historia_por_titulo_revisados";
+        if (parametros.Obtener(Hecho) == "1") return 0;
+
+        List<(long Id, string? RutaPdf, string? RutaDocx, string? Subtipo, string? NombreOriginal)> filas;
+        using (var c = baseDatos.Abrir())
+            filas = c.Query<(long, string?, string?, string?, string?)>("""
+                SELECT id, ruta_pdf, ruta_docx, subtipo, nombre_original FROM documentos
+                WHERE tipo = 'ECC' AND (ruta_pdf IS NOT NULL OR ruta_docx IS NOT NULL) ORDER BY id;
+                """).ToList();
+
+        int corregidas = 0;
+        foreach (var f in filas)
+        {
+            string? ruta = new[] { f.RutaPdf, f.RutaDocx }.FirstOrDefault(r => r is not null && carpeta.Existe(r));
+            if (ruta is null) continue;
+            var tipo = TipoHistoria.ReconocerArchivo(carpeta.Absoluta(ruta), f.NombreOriginal);
+            bool corregir = tipo.PorTitulo
+                ? tipo.Sigla != f.Subtipo
+                // «Ayuda diagnóstica» sin número: es una AD aunque se haya guardado como ECC.
+                : tipo.Origen == OrigenTipoHistoria.TituloSinNumero && f.Subtipo?.StartsWith("AD") != true;
+            if (!corregir) continue;
+            using var c = baseDatos.Abrir();
+            c.Execute("UPDATE documentos SET subtipo = @Sigla WHERE id = @Id;", new { tipo.Sigla, f.Id });
+            RegistroCambios.Registrar(c, null, AutorCambio.Importacion, "documentos", f.Id, "subtipo", f.Subtipo, tipo.Sigla);
+            corregidas++;
+        }
+        if (corregidas > 0) AplicarATodos(carpeta, [TipoArchivo.HistoriaClinica], AutorCambio.Importacion);
+        parametros.Guardar(Hecho, "1", AutorCambio.Importacion);
+        return corregidas;
     }
 }

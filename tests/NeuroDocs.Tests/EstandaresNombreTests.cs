@@ -1,4 +1,6 @@
 using Dapper;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Wordprocessing;
 using NeuroDocs.Datos;
 using NeuroDocs.Services;
 
@@ -63,7 +65,70 @@ public class EstandaresNombreTests : IDisposable
     {
         Assert.Equal("ECC", TipoHistoria.Detectar(["historia clinica", "evaluacion del componente cognitivo"], "PacienteAD5.pdf"));
         Assert.Equal("AD5", TipoHistoria.Detectar(["administracion / aplicacion de pruebas neuropsicologicas- ayuda"], "Paciente.pdf"));
-        Assert.Equal("AD4", TipoHistoria.Detectar(["prueba cognitiva - ayuda diagnostica"], "PacienteAD4.pdf"));
+        Assert.Equal("AD4", TipoHistoria.Detectar(["prueba cognitiva - ayuda diagnostica"], "PacienteEcc.pdf"));
+    }
+
+    [Fact]
+    public void TipoDeHistoria_AvisaCuandoElTituloNoLoDice()
+    {
+        var porTitulo = TipoHistoria.Reconocer(["prueba cognitiva", "ayuda diagnostica"], "PacienteEcc.pdf");
+        Assert.Equal(("AD4", true), (porTitulo.Sigla, porTitulo.PorTitulo));
+        Assert.Null(porTitulo.Aviso("x.pdf"));
+
+        var porNombre = TipoHistoria.Reconocer(["historia clinica"], "PacienteAD5.pdf");
+        Assert.Equal(("AD5", OrigenTipoHistoria.NombreArchivo), (porNombre.Sigla, porNombre.Origen));
+        Assert.NotNull(porNombre.Aviso("x.pdf"));
+
+        var nada = TipoHistoria.Reconocer(["historia clinica"], "Paciente.pdf");
+        Assert.Equal(("ECC", OrigenTipoHistoria.PorDefecto), (nada.Sigla, nada.Origen));
+        Assert.NotNull(nada.Aviso("x.pdf"));
+    }
+
+    [Fact]
+    public void TipoDeHistoria_CualquierAyudaDiagnosticaEsAD()
+    {
+        // Un título de ayuda diagnóstica que no conocemos: el número, del nombre del archivo.
+        var conNumero = TipoHistoria.Reconocer(["otra evaluacion - ayuda diagnostica"], "PacienteAD6.pdf");
+        Assert.Equal(("AD6", OrigenTipoHistoria.TituloYNombre), (conNumero.Sigla, conNumero.Origen));
+        Assert.Null(conNumero.Aviso("x.pdf"));
+
+        // El nombre dice ECC o nada: es una AD sin número, con aviso.
+        foreach (string nombre in new[] { "PacienteEcc.pdf", "Paciente.pdf" })
+        {
+            var sinNumero = TipoHistoria.Reconocer(["otra evaluacion - ayuda diagnostica"], nombre);
+            Assert.Equal(("AD", OrigenTipoHistoria.TituloSinNumero), (sinNumero.Sigla, sinNumero.Origen));
+            Assert.NotNull(sinNumero.Aviso("x.pdf"));
+        }
+    }
+
+    [Fact]
+    public void HistoriasGuardadas_SeCorrigenPorElTitulo_UnaSolaVez()
+    {
+        var laura = _entorno.Pacientes.RegistrarDesdeCorreo("""
+            MODALIDAD: VIRTUAL
+            FECHA PRIMERA CITA: LUNES 2 DE NOVIEMBRE 2026
+            HORA: 9:00 AM A 10:00 AM
+            PACIENTE LAURA PEREZ RIOS,48A,CC 1234567890,TEL:3000000000
+            """, AutorCambio.Importacion).Paciente!;
+        // Una AD4 que quedó como ECC porque el archivo se llamaba «…Ecc».
+        string original = _tmp.Archivo("LauraEcc.docx");
+        using (var doc = WordprocessingDocument.Create(original, DocumentFormat.OpenXml.WordprocessingDocumentType.Document))
+        {
+            var cuerpo = new Body();
+            foreach (string texto in new[] { "PRUEBA COGNITIVA - AYUDA DIAGNÓSTICA", "Nombre: Laura Pérez Ríos" })
+                cuerpo.Append(new Paragraph(new Run(new Text(texto))));
+            doc.AddMainDocumentPart().Document = new Document(cuerpo);
+        }
+        string relativa = _entorno.Documentos.CopiarAlExpediente(original, laura, "2026-11");
+        long id = _entorno.RegistroDocumentos.Registrar(laura.Id, ClaseDocumento.Ecc, "2026-11", null, relativa, null, AutorCambio.Usuario,
+                                                        nombreOriginal: "LauraEcc.docx", subtipo: "ECC");
+        new Parametros(_entorno.BaseDatos).Guardar("tipos_historia_por_titulo_revisados", "0", AutorCambio.Usuario);
+
+        Assert.Equal(1, _entorno.Nombres.RevisarTiposHistoriaUnaVez(_entorno.Documentos));
+        var guardado = _entorno.RegistroDocumentos.DePaciente(laura.Id).Single(d => d.Id == id);
+        Assert.Equal("AD4", guardado.Subtipo);
+        Assert.EndsWith(@"2026-11\LauraPerezRiosAD4.docx", guardado.RutaDocx);
+        Assert.Equal(0, _entorno.Nombres.RevisarTiposHistoriaUnaVez(_entorno.Documentos));
     }
 
     [Fact]

@@ -236,7 +236,7 @@ public partial class MainWindow
             var carpeta = _entorno.Documentos;
 
             foreach (string examen in new[] { HistoriaSelector.Ruta, Historia2Selector.Ruta }.OfType<string>())
-                CopiarOrigen(paciente, examen, ClaseDocumento.Ecc, mes);
+                CopiarOrigen(paciente, examen, ClaseDocumento.Ecc, mes, mensajes);
 
             long? documentoOrden = OrdenSelector.Ruta is { } rutaOrden
                 ? CopiarOrigen(paciente, rutaOrden,
@@ -282,14 +282,20 @@ public partial class MainWindow
     /// Copia un PDF de origen al expediente una sola vez (si ya hay uno idéntico del paciente, se reutiliza), con el
     /// nombre de su estándar: «LauraPérezECC», «LauraPérezAD5», «LauraPérezCUPS», «LauraPérezOrdRehaDiciembre2026».
     /// </summary>
-    private long CopiarOrigen(Paciente paciente, string ruta, ClaseDocumento clase, string mes)
+    private long CopiarOrigen(Paciente paciente, string ruta, ClaseDocumento clase, string mes, List<string>? avisos = null)
     {
         string huella = CarpetaDocumentos.Sha256(ruta);
         var igual = _entorno.RegistroDocumentos.DePaciente(paciente.Id)
             .FirstOrDefault(d => d.Sha256 == huella && _entorno.Documentos.Existe(d.RutaPdf));
         if (igual is not null) return igual.Id;
 
-        string? historia = clase == ClaseDocumento.Ecc ? TipoHistoria.DesdeArchivo(ruta) : null;
+        string? historia = null;
+        if (clase == ClaseDocumento.Ecc)
+        {
+            var tipo = TipoHistoria.ReconocerArchivo(ruta);
+            historia = tipo.Sigla;
+            if (tipo.Aviso(Path.GetFileName(ruta)) is { } aviso) avisos?.Add(aviso);
+        }
         string nombre = _entorno.Nombres.Nombre(clase, paciente, mes, historia: historia);
         string relativa = _entorno.Documentos.CopiarAlExpediente([ruta], paciente, mes, nombre)[0];
         return _entorno.RegistroDocumentos.Registrar(paciente.Id, clase, mes, relativa, null,

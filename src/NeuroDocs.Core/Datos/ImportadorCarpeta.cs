@@ -319,8 +319,9 @@ public sealed class ImportadorCarpeta(Entorno entorno)
             {
                 try
                 {
-                    long documentoId = Copiar(paciente, d, out bool copiado);
+                    long documentoId = Copiar(paciente, d, out bool copiado, out string? avisoHistoria);
                     if (copiado) documentos++;
+                    if (avisoHistoria is not null) avisos.Add($"{paciente.Nombre}: {avisoHistoria}");
                     if (d.Orden is not null && d.Datos.Orden is { } orden)
                     {
                         var r = entorno.Ordenes.Registrar(paciente.Id, orden, d.Datos.Mes, AutorCambio.Importacion, documentoId);
@@ -363,8 +364,9 @@ public sealed class ImportadorCarpeta(Entorno entorno)
     }
 
     /// <summary>Copia el documento al expediente con el nombre de la app y lo registra. Si ya estaba, devuelve el registrado.</summary>
-    private long Copiar(Paciente paciente, DocumentoAImportar d, out bool copiado)
+    private long Copiar(Paciente paciente, DocumentoAImportar d, out bool copiado, out string? avisoHistoria)
     {
+        avisoHistoria = null;
         var huellas = d.Rutas.Select(CarpetaDocumentos.Sha256).ToList();
         var igual = entorno.RegistroDocumentos.DePaciente(paciente.Id).FirstOrDefault(r =>
             r.Sha256 is { } s && huellas.Contains(s) && (entorno.Documentos.Existe(r.RutaPdf) || entorno.Documentos.Existe(r.RutaDocx)));
@@ -372,7 +374,13 @@ public sealed class ImportadorCarpeta(Entorno entorno)
         if (igual is not null) return igual.Id;
 
         string mes = MesDeOrden.Clave(d.Datos.Mes);
-        string? historia = d.Datos.Clase == ClaseDocumento.Ecc ? TipoHistoria.DesdeArchivo(d.RutaPdf ?? d.Rutas[0], d.RutaRelativa) : null;
+        string? historia = null;
+        if (d.Datos.Clase == ClaseDocumento.Ecc)
+        {
+            var tipo = TipoHistoria.ReconocerArchivo(d.RutaPdf ?? d.Rutas[0], d.RutaRelativa);
+            historia = tipo.Sigla;
+            avisoHistoria = tipo.Aviso(d.RutaRelativa);
+        }
         var relativas = entorno.Documentos.CopiarAlExpediente(d.Rutas, paciente, mes,
             entorno.Nombres.Nombre(d.Datos.Clase, paciente, mes, d.Datos.Fecha, historia));
         string? pdf = relativas.FirstOrDefault(r => r.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase));
