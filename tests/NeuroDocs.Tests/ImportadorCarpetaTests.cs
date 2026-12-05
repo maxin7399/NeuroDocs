@@ -235,7 +235,7 @@ public class ImportadorCarpetaTests : IDisposable
         Assert.Equal("1234567", paciente.Documento);
         var guardados = _entorno.RegistroDocumentos.DePaciente(paciente.Id);
         var ecc = guardados.Single(d => d.Tipo == "ECC");
-        Assert.Equal(@"1234567 PacienteFicticioUno\DocumentosGenerales\PacienteFicticioUnoECC.docx", ecc.RutaDocx);
+        Assert.Equal(@"1234567 PacienteFicticioUno\0DocumentosGenerales\PacienteFicticioUnoECC.docx", ecc.RutaDocx);
         Assert.Equal("2026-11-03", ecc.FechaDocumento);
         Assert.Equal(@"2026\noviembre\examen escaneado bien.docx", ecc.NombreOriginal);
         var plan = guardados.Single(d => d.Tipo == "PLAN");

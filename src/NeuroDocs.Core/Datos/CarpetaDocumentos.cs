@@ -51,13 +51,13 @@ public sealed class CarpetaDocumentos(string raiz, string? raizSoloLectura = nul
     }
 
     /// <summary>Carpeta del paciente para los documentos que no son de un mes: historia clínica, CUPS, consentimiento e informes de pruebas.</summary>
-    public const string CarpetaGenerales = "DocumentosGenerales";
+    public const string CarpetaGenerales = "0DocumentosGenerales";
 
     /// <summary>Documentos del paciente, no de un mes (su nombre no lleva mes): van a <see cref="CarpetaGenerales"/>.</summary>
     public static bool EsGeneral(ClaseDocumento clase) =>
         clase is ClaseDocumento.Ecc or ClaseDocumento.Cups or ClaseDocumento.Consentimiento or ClaseDocumento.Examen;
 
-    /// <summary>Subcarpeta dentro de la del paciente: «DocumentosGenerales» o la del mes («2026-11»).</summary>
+    /// <summary>Subcarpeta dentro de la del paciente: «0DocumentosGenerales» o la del mes («2026-11»).</summary>
     public static string Subcarpeta(ClaseDocumento clase, string mes) => EsGeneral(clase) ? CarpetaGenerales : mes;
 
     /// <summary>"1234567890 LauraMarcelaPérezRíos\2026-11\archivo.pdf"</summary>

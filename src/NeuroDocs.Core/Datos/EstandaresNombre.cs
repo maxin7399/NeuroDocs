@@ -263,7 +263,7 @@ public sealed class EstandaresNombre(BaseDatos baseDatos)
             }
 
             // Se queda en su carpeta de mes («<paciente>\2026-11\archivo.pdf»); historia, CUPS, consentimiento e
-            // informes de pruebas van a «DocumentosGenerales».
+            // informes de pruebas van a «0DocumentosGenerales».
             string carpetaActual = Path.GetFileName(Path.GetDirectoryName(actuales[0])) ?? "";
             string mesCarpeta = carpetaActual.Length == 7 ? carpetaActual : f.Mes ?? "";
             var clase = Enum.GetValues<ClaseDocumento>().First(x => RegistroDocumentos.Codigo(x) == f.Tipo);
@@ -307,12 +307,12 @@ public sealed class EstandaresNombre(BaseDatos baseDatos)
 
     /// <summary>
     /// Una sola vez: la historia clínica, la CUPS, el consentimiento y los informes de pruebas ya guardados pasan de su
-    /// carpeta de mes a «DocumentosGenerales» (y al estándar de nombre, si no lo tenían).
+    /// carpeta de mes a «0DocumentosGenerales» (y al estándar de nombre, si no lo tenían).
     /// </summary>
     public ResultadoRenombrado? MoverAGeneralesUnaVez(CarpetaDocumentos carpeta)
     {
         var parametros = new Parametros(baseDatos);
-        const string Hecho = "documentos_generales_movidos";
+        const string Hecho = "documentos_generales_movidos_0";
         if (parametros.Obtener(Hecho) == "1") return null;
         var r = AplicarATodos(carpeta, [TipoArchivo.HistoriaClinica, TipoArchivo.Cups, TipoArchivo.Consentimiento, TipoArchivo.InformePruebas],
                               AutorCambio.Importacion);
