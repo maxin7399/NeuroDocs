@@ -50,6 +50,16 @@ public sealed class CarpetaDocumentos(string raiz, string? raizSoloLectura = nul
         return $"{paciente.Documento} {NombreCompacto(paciente.Nombre)}";
     }
 
+    /// <summary>Carpeta del paciente para los documentos que no son de un mes: historia clínica, CUPS, consentimiento e informes de pruebas.</summary>
+    public const string CarpetaGenerales = "DocumentosGenerales";
+
+    /// <summary>Documentos del paciente, no de un mes (su nombre no lleva mes): van a <see cref="CarpetaGenerales"/>.</summary>
+    public static bool EsGeneral(ClaseDocumento clase) =>
+        clase is ClaseDocumento.Ecc or ClaseDocumento.Cups or ClaseDocumento.Consentimiento or ClaseDocumento.Examen;
+
+    /// <summary>Subcarpeta dentro de la del paciente: «DocumentosGenerales» o la del mes («2026-11»).</summary>
+    public static string Subcarpeta(ClaseDocumento clase, string mes) => EsGeneral(clase) ? CarpetaGenerales : mes;
+
     /// <summary>"1234567890 LauraMarcelaPérezRíos\2026-11\archivo.pdf"</summary>
     public string RutaRelativa(Paciente paciente, string mes, string nombreArchivo) =>
         Path.Combine(CarpetaPaciente(paciente), mes, nombreArchivo);
@@ -122,9 +132,26 @@ public sealed class CarpetaDocumentos(string raiz, string? raizSoloLectura = nul
         {
             string propia = Escritura(relativas[i]);
             if (!string.Equals(relativas[i], nuevas[i], StringComparison.OrdinalIgnoreCase) && File.Exists(propia))
+            {
                 File.Delete(propia);
+                BorrarSiVacia(Path.GetDirectoryName(propia)!);
+            }
         }
         return nuevas;
+    }
+
+    /// <summary>La carpeta de un mes que quedó vacía al mover sus archivos se borra (nunca la raíz ni la del paciente).</summary>
+    private void BorrarSiVacia(string carpeta)
+    {
+        try
+        {
+            string? padre = Path.GetDirectoryName(carpeta);
+            bool dentroDePaciente = padre is not null && Path.GetDirectoryName(padre) is { } raiz &&
+                                    string.Equals(Path.GetFullPath(raiz), Raiz, StringComparison.OrdinalIgnoreCase);
+            if (dentroDePaciente && Directory.Exists(carpeta) && !Directory.EnumerateFileSystemEntries(carpeta).Any())
+                Directory.Delete(carpeta);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* se queda vacía */ }
     }
 
     /// <summary>

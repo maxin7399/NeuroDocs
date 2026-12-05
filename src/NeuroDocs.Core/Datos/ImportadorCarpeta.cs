@@ -381,7 +381,7 @@ public sealed class ImportadorCarpeta(Entorno entorno)
             historia = tipo.Sigla;
             avisoHistoria = tipo.Aviso(d.RutaRelativa);
         }
-        var relativas = entorno.Documentos.CopiarAlExpediente(d.Rutas, paciente, mes,
+        var relativas = entorno.Documentos.CopiarAlExpediente(d.Rutas, paciente, CarpetaDocumentos.Subcarpeta(d.Datos.Clase, mes),
             entorno.Nombres.Nombre(d.Datos.Clase, paciente, mes, d.Datos.Fecha, historia));
         string? pdf = relativas.FirstOrDefault(r => r.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase));
         string? docx = relativas.FirstOrDefault(r => r.EndsWith(".docx", StringComparison.OrdinalIgnoreCase));

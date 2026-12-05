@@ -262,15 +262,19 @@ public sealed class EstandaresNombre(BaseDatos baseDatos)
                 c.Execute("UPDATE documentos SET subtipo = @historia WHERE id = @Id;", new { historia, f.Id });
             }
 
-            // Se queda en su carpeta de mes: «<paciente>\2026-11\archivo.pdf».
-            string mesCarpeta = Path.GetFileName(Path.GetDirectoryName(actuales[0])) is { Length: 7 } m ? m : f.Mes ?? "";
+            // Se queda en su carpeta de mes («<paciente>\2026-11\archivo.pdf»); historia, CUPS, consentimiento e
+            // informes de pruebas van a «DocumentosGenerales».
+            string carpetaActual = Path.GetFileName(Path.GetDirectoryName(actuales[0])) ?? "";
+            string mesCarpeta = carpetaActual.Length == 7 ? carpetaActual : f.Mes ?? "";
             var clase = Enum.GetValues<ClaseDocumento>().First(x => RegistroDocumentos.Codigo(x) == f.Tipo);
+            string destino = CarpetaDocumentos.Subcarpeta(clase, mesCarpeta);
             string nombre = Nombre(clase, paciente, f.Mes ?? mesCarpeta, f.FechaDocumento, historia);
-            if (actuales.All(r => PlantillaNombre.SinSufijo(Path.GetFileNameWithoutExtension(r)) == nombre)) { sinCambio++; continue; }
+            if (string.Equals(carpetaActual, destino, StringComparison.OrdinalIgnoreCase) &&
+                actuales.All(r => PlantillaNombre.SinSufijo(Path.GetFileNameWithoutExtension(r)) == nombre)) { sinCambio++; continue; }
 
             try
             {
-                var nuevas = carpeta.Renombrar(actuales, paciente, mesCarpeta, nombre);
+                var nuevas = carpeta.Renombrar(actuales, paciente, destino, nombre);
                 string? pdf = nuevas.FirstOrDefault(r => r.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) ?? f.RutaPdf;
                 string? docx = nuevas.FirstOrDefault(r => r.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)) ?? f.RutaDocx;
                 using var c = baseDatos.Abrir();
@@ -297,6 +301,21 @@ public sealed class EstandaresNombre(BaseDatos baseDatos)
         const string Hecho = "estandares_nombre_aplicados";
         if (parametros.Obtener(Hecho) == "1") return null;
         var r = AplicarATodos(carpeta, autor: AutorCambio.Importacion);
+        parametros.Guardar(Hecho, "1", AutorCambio.Importacion);
+        return r;
+    }
+
+    /// <summary>
+    /// Una sola vez: la historia clínica, la CUPS, el consentimiento y los informes de pruebas ya guardados pasan de su
+    /// carpeta de mes a «DocumentosGenerales» (y al estándar de nombre, si no lo tenían).
+    /// </summary>
+    public ResultadoRenombrado? MoverAGeneralesUnaVez(CarpetaDocumentos carpeta)
+    {
+        var parametros = new Parametros(baseDatos);
+        const string Hecho = "documentos_generales_movidos";
+        if (parametros.Obtener(Hecho) == "1") return null;
+        var r = AplicarATodos(carpeta, [TipoArchivo.HistoriaClinica, TipoArchivo.Cups, TipoArchivo.Consentimiento, TipoArchivo.InformePruebas],
+                              AutorCambio.Importacion);
         parametros.Guardar(Hecho, "1", AutorCambio.Importacion);
         return r;
     }

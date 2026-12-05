@@ -64,6 +64,7 @@ public sealed class Entorno : IDisposable
         Nombres.AplicarUnaVez(documentos);
         // Las historias guardadas cuyo título dice otro tipo (AD4 guardadas como ECC) se corrigen (una sola vez).
         Nombres.RevisarTiposHistoriaUnaVez(documentos);
+        Nombres.MoverAGeneralesUnaVez(documentos);
     }
 
     /// <summary>El de todos los días: la base de %AppData% y la carpeta de documentos configurada.</summary>

@@ -129,7 +129,7 @@ public sealed class RegistroDocumentos(BaseDatos baseDatos)
             {
                 try
                 {
-                    var nuevas = carpeta.Renombrar(actuales, paciente, mes,
+                    var nuevas = carpeta.Renombrar(actuales, paciente, CarpetaDocumentos.Subcarpeta(ClaseDocumento.Consentimiento, mes),
                         new EstandaresNombre(baseDatos).Nombre(ClaseDocumento.Consentimiento, paciente, mes, d.FechaDocumento));
                     rutaPdf = nuevas.FirstOrDefault(r => r.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) ?? rutaPdf;
                     rutaDocx = nuevas.FirstOrDefault(r => r.EndsWith(".docx", StringComparison.OrdinalIgnoreCase)) ?? rutaDocx;

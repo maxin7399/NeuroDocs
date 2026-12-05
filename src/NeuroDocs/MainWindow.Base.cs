@@ -297,7 +297,7 @@ public partial class MainWindow
             if (tipo.Aviso(Path.GetFileName(ruta)) is { } aviso) avisos?.Add(aviso);
         }
         string nombre = _entorno.Nombres.Nombre(clase, paciente, mes, historia: historia);
-        string relativa = _entorno.Documentos.CopiarAlExpediente([ruta], paciente, mes, nombre)[0];
+        string relativa = _entorno.Documentos.CopiarAlExpediente([ruta], paciente, CarpetaDocumentos.Subcarpeta(clase, mes), nombre)[0];
         return _entorno.RegistroDocumentos.Registrar(paciente.Id, clase, mes, relativa, null,
             CarpetaDocumentos.Sha256(_entorno.Documentos.Absoluta(relativa)), AutorCambio.Usuario,
             nombreOriginal: Path.GetFileName(ruta), subtipo: historia);

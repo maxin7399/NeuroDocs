@@ -107,7 +107,7 @@
                     <TextBlock Text="Carpeta" FontWeight="SemiBold"/>
                     <TextBlock x:Name="CarpetaPacientesText" TextWrapping="Wrap" Margin="0,6,0,4"/>
                     <TextBlock Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap"
-                               Text="Cada paciente tiene su carpeta, con una subcarpeta por mes. Puede ser una carpeta de Google Drive."/>
+                               Text="Cada paciente tiene su carpeta: DocumentosGenerales (historia clínica, CUPS, consentimiento, informes de pruebas) y una subcarpeta por mes. Puede ser una carpeta de Google Drive."/>
                     <Button x:Name="CambiarCarpetaButton" Content="Mover a otra carpeta…" HorizontalAlignment="Left"
                             Margin="0,14,0,0" Click="CambiarCarpetaButton_Click"/>
                     <ProgressBar x:Name="TraspasoProgress" Height="4" Margin="0,12,0,0" Visibility="Collapsed"/>

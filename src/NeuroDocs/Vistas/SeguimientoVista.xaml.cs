@@ -624,7 +624,8 @@ public partial class SeguimientoVista : UserControl
             bool cobro = orden.Tipo == TipoOrden.OrdenCobro;
             string nombre = entorno.Nombres.Nombre(cobro ? ClaseDocumento.OrdenCobro : ClaseDocumento.Cups, paciente, clave,
                                                    orden.FechaOrden?.ToString("yyyy-MM-dd"));
-            var relativa = entorno.Documentos.CopiarAlExpediente([ruta], paciente, clave, nombre)[0];
+            var relativa = entorno.Documentos.CopiarAlExpediente([ruta], paciente,
+                CarpetaDocumentos.Subcarpeta(cobro ? ClaseDocumento.OrdenCobro : ClaseDocumento.Cups, clave), nombre)[0];
             long documentoId = entorno.RegistroDocumentos.Registrar(paciente.Id, cobro ? ClaseDocumento.OrdenCobro : ClaseDocumento.Cups, clave,
                 relativa, null, CarpetaDocumentos.Sha256(ruta), AutorCambio.Usuario,
                 fechaDocumento: orden.FechaOrden?.ToString("yyyy-MM-dd"), nombreOriginal: Path.GetFileName(ruta));

@@ -127,7 +127,7 @@ public class EstandaresNombreTests : IDisposable
         Assert.Equal(1, _entorno.Nombres.RevisarTiposHistoriaUnaVez(_entorno.Documentos));
         var guardado = _entorno.RegistroDocumentos.DePaciente(laura.Id).Single(d => d.Id == id);
         Assert.Equal("AD4", guardado.Subtipo);
-        Assert.EndsWith(@"2026-11\LauraPerezRiosAD4.docx", guardado.RutaDocx);
+        Assert.EndsWith(@"DocumentosGenerales\LauraPerezRiosAD4.docx", guardado.RutaDocx);
         Assert.Equal(0, _entorno.Nombres.RevisarTiposHistoriaUnaVez(_entorno.Documentos));
     }
 
@@ -149,14 +149,15 @@ public class EstandaresNombreTests : IDisposable
         var r = _entorno.Nombres.AplicarATodos(_entorno.Documentos);
         Assert.Equal(1, r.Renombrados);
         var doc = _entorno.RegistroDocumentos.DePaciente(laura.Id).Single(d => d.Id == id);
-        Assert.EndsWith(@"2026-11\LauraPerezRiosCUPS.pdf", doc.RutaPdf);
+        Assert.EndsWith(@"DocumentosGenerales\LauraPerezRiosCUPS.pdf", doc.RutaPdf);
         Assert.False(_entorno.Documentos.Existe(relativa));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(_entorno.Documentos.Absoluta(relativa)))); // la carpeta del mes quedó vacía y se borró
 
         _entorno.Nombres.Guardar(TipoArchivo.Cups, "{Documento}-CUPS-{Mes:MM-yyyy}", AutorCambio.Usuario);
         r = _entorno.Nombres.AplicarATodos(_entorno.Documentos, [TipoArchivo.Cups]);
         Assert.Equal(1, r.Renombrados);
         doc = _entorno.RegistroDocumentos.DePaciente(laura.Id).Single(d => d.Id == id);
-        Assert.EndsWith(@"2026-11\1234567890-CUPS-11-2026.pdf", doc.RutaPdf);
+        Assert.EndsWith(@"DocumentosGenerales\1234567890-CUPS-11-2026.pdf", doc.RutaPdf);
         Assert.True(_entorno.Documentos.Existe(doc.RutaPdf));
 
         // Otra vez: ya está con el estándar.
@@ -186,7 +187,42 @@ public class EstandaresNombreTests : IDisposable
 
         var doc = _entorno.RegistroDocumentos.DePaciente(laura.Id).Single();
         Assert.Equal("AD5", doc.Subtipo);
-        Assert.EndsWith(@"2026-11\LauraPerezRiosAD5.pdf", doc.RutaPdf);
+        Assert.EndsWith(@"DocumentosGenerales\LauraPerezRiosAD5.pdf", doc.RutaPdf);
+    }
+
+    [Fact]
+    public void GuardadosEnElMes_PasanADocumentosGenerales_UnaSolaVez_YElPlanSeQueda()
+    {
+        var laura = _entorno.Pacientes.RegistrarDesdeCorreo("""
+            MODALIDAD: VIRTUAL
+            FECHA PRIMERA CITA: LUNES 2 DE NOVIEMBRE 2026
+            HORA: 9:00 AM A 10:00 AM
+            PACIENTE LAURA PEREZ RIOS,48A,CC 1234567890,TEL:3000000000
+            """, AutorCambio.Importacion).Paciente!;
+        string Guardar(string nombre, ClaseDocumento clase, string? historia = null)
+        {
+            string original = _tmp.Archivo(nombre + ".pdf");
+            File.WriteAllText(original, "%PDF ficticio " + nombre);
+            string relativa = _entorno.Documentos.CopiarAlExpediente(original, laura, "2026-11"); // como quedaban antes
+            _entorno.RegistroDocumentos.Registrar(laura.Id, clase, "2026-11", relativa, null, null, AutorCambio.Usuario, subtipo: historia);
+            return relativa;
+        }
+        string ecc = Guardar("LauraPerezRiosECC", ClaseDocumento.Ecc, "ECC");
+        Guardar("LauraPerezRiosCUPS", ClaseDocumento.Cups);
+        string plan = Guardar("LauraPerezRiosPlanRehaNoviembre2026", ClaseDocumento.Plan);
+        new Parametros(_entorno.BaseDatos).Guardar("documentos_generales_movidos", null, AutorCambio.Usuario); // como una base anterior
+
+        var r = _entorno.Nombres.MoverAGeneralesUnaVez(_entorno.Documentos);
+
+        Assert.Equal(2, r!.Renombrados);
+        var docs = _entorno.RegistroDocumentos.DePaciente(laura.Id);
+        Assert.EndsWith(@"DocumentosGenerales\LauraPerezRiosECC.pdf", docs.Single(d => d.Tipo == "ECC").RutaPdf);
+        Assert.EndsWith(@"DocumentosGenerales\LauraPerezRiosCUPS.pdf", docs.Single(d => d.Tipo == "CUPS").RutaPdf);
+        Assert.Equal(plan, docs.Single(d => d.Tipo == "PLAN").RutaPdf);
+        Assert.All(docs, d => Assert.True(_entorno.Documentos.Existe(d.RutaPdf)));
+        Assert.False(_entorno.Documentos.Existe(ecc));
+        Assert.Equal("2026-11", docs.Single(d => d.Tipo == "ECC").Mes); // el mes sigue en la base
+        Assert.Null(_entorno.Nombres.MoverAGeneralesUnaVez(_entorno.Documentos));
     }
 
     [Fact]
