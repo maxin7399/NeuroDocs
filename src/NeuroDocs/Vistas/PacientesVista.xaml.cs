@@ -155,8 +155,9 @@ public partial class PacientesVista : UserControl
             return; // solo se revisaron datos distintos: ya se vio en la ventana
         string texto = $"Importación {(r.Cancelado ? "detenida" : "terminada")}: {r.PacientesNuevos} paciente(s) nuevo(s), " +
                        $"{r.PacientesActualizados} actualizado(s), {r.Documentos} documento(s) y {r.Ordenes} orden(es).";
-        Avisar?.Invoke(r.Avisos.Count > 0 || r.Cancelado ? NivelAviso.Advertencia : NivelAviso.Exito,
-                       r.Avisos.Count > 0 ? $"{texto} Hubo {r.Avisos.Count} aviso(s), detallados en la ventana de importación." : texto);
+        int porRevisar = r.Avisos.Count(a => a.Gravedad != GravedadAviso.Informacion);
+        Avisar?.Invoke(porRevisar > 0 || r.Cancelado ? NivelAviso.Advertencia : NivelAviso.Exito,
+                       porRevisar > 0 ? $"{texto} Quedaron {porRevisar} cosa(s) por revisar, explicadas en la ventana de importación." : texto);
     }
 
     // ───────────── Ficha ─────────────

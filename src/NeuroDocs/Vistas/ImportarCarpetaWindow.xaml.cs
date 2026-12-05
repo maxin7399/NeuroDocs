@@ -219,9 +219,16 @@ public partial class ImportarCarpetaWindow : Window
         ResumenText.Text = ResumenTitulo.Text == "Datos distintos a los guardados." ? "No se cambió nada. Decide dato por dato con «Revisar»." :
             $"{Plural(r.PacientesNuevos, "paciente nuevo", "pacientes nuevos")}, {Plural(r.PacientesActualizados, "paciente actualizado", "pacientes actualizados")}, " +
             $"{Plural(r.Documentos, "documento copiado", "documentos copiados")} y {Plural(r.Ordenes, "orden registrada", "órdenes registradas")}." +
+            (r.OrdenesYaRegistradas > 0
+                ? $" {Plural(r.OrdenesYaRegistradas, "orden ya estaba registrada", "órdenes ya estaban registradas")} y se dejaron como estaban."
+                : "") +
             (r.Cancelado ? " Lo que faltó se completa importando otra vez la misma carpeta." : "") +
-            (r.CopiaPrevia is null ? "" : $"\nCopia de la base antes de importar: {r.CopiaPrevia}");
-        AvisosLista.ItemsSource = r.Avisos;
+            (r.CopiaPrevia is null ? "" : "\nAntes de importar se guardó una copia de la base, por si hiciera falta volver atrás.");
+        ResumenText.ToolTip = r.CopiaPrevia;
+        var grupos = GrupoAviso.Agrupar(r.Avisos);
+        AvisosLista.ItemsSource = grupos;
+        AvisosTitulo.Visibility = AvisosScroll.Visibility = grupos.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AvisosTitulo.Text = grupos.Any(g => g.Gravedad != GravedadAviso.Informacion) ? "Para revisar" : "Para tu información";
         _revision = r.Diferencias.Select(d => new FilaRevision(d)).ToList();
         RevisionLista.ItemsSource = _revision;
         ActualizarRevision();
@@ -463,4 +470,39 @@ public partial class ImportarCarpetaWindow : Window
     }
 
     private static Brush Recurso(string clave) => (Brush)Application.Current.FindResource(clave);
+}
+
+/// <summary>Los avisos de un paciente con la misma gravedad, en una tarjeta: color, ícono, nombre y frases.</summary>
+internal sealed record GrupoAviso(string Paciente, GravedadAviso Gravedad, IReadOnlyList<string> Lineas)
+{
+    public Brush Fondo => Recurso(Gravedad switch
+    {
+        GravedadAviso.Problema => "AvisoErrorFondoBrush",
+        GravedadAviso.Revisar => "AvisoAdvertenciaFondoBrush",
+        _ => "AvisoInfoFondoBrush",
+    });
+
+    public Brush Icono => Recurso(Gravedad switch
+    {
+        GravedadAviso.Problema => "AvisoErrorIconoBrush",
+        GravedadAviso.Revisar => "AvisoAdvertenciaIconoBrush",
+        _ => "AvisoInfoIconoBrush",
+    });
+
+    /// <summary>Segoe Fluent Icons: error, advertencia, información.</summary>
+    public string Glifo => Gravedad switch
+    {
+        GravedadAviso.Problema => "\uE783",
+        GravedadAviso.Revisar => "\uE7BA",
+        _ => "\uE946",
+    };
+
+    private static Brush Recurso(string clave) => (Brush)Application.Current.FindResource(clave);
+
+    /// <summary>Primero lo más importante; dentro de cada gravedad, por nombre del paciente.</summary>
+    public static IReadOnlyList<GrupoAviso> Agrupar(IEnumerable<AvisoImportacion> avisos) =>
+        avisos.GroupBy(a => (a.Paciente, a.Gravedad))
+              .OrderByDescending(g => g.Key.Gravedad).ThenBy(g => g.Key.Paciente, StringComparer.CurrentCulture)
+              .Select(g => new GrupoAviso(g.Key.Paciente, g.Key.Gravedad, g.Select(a => a.Mensaje).ToList()))
+              .ToList();
 }

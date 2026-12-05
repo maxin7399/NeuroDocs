@@ -364,11 +364,9 @@ public class ImportadorCarpetaTests : IDisposable
 
         Assert.Equal(0, resumen.Ordenes);
         Assert.Single(_entorno.Ordenes.DePaciente(_entorno.Pacientes.Todos().Single().Id));
-        string aviso = Assert.Single(resumen.Avisos);
-        Assert.Contains(@"«Viejos\PacienteOrdRehaNoviembre2026.docx» (orden de cobro, leída como Noviembre 2026)", aviso);
-        Assert.Contains("trae la orden 2696-000000009, que ya se usó en Diciembre 2026 para este mismo paciente", aviso);
-        Assert.Contains("quedó registrada una sola vez", aviso);
-        Assert.DoesNotContain("no se paga", aviso);
+        // La misma orden del mismo paciente no es un problema: solo se cuenta como ya registrada.
+        Assert.Empty(resumen.Avisos);
+        Assert.Equal(1, resumen.OrdenesYaRegistradas);
     }
 
     [Fact]
@@ -386,7 +384,7 @@ public class ImportadorCarpetaTests : IDisposable
         var resumen = importador.Importar(analisis);
 
         Assert.Equal(0, resumen.PacientesNuevos);
-        Assert.Contains(resumen.Avisos, a => a.Contains("se dejó para revisar"));
+        Assert.Contains(resumen.Avisos, a => a.Mensaje.Contains("dejó para revisar") && a.Gravedad == GravedadAviso.Revisar);
         Assert.Single(_entorno.Pacientes.Todos());
 
         var otra = importador.Analizar(_origen);

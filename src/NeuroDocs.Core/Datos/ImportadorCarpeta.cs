@@ -56,7 +56,14 @@ public sealed record DiferenciasPaciente(Paciente Paciente, IReadOnlyList<Difere
 
 public sealed record ResumenImportacionCarpeta(
     int PacientesNuevos, int PacientesActualizados, int Documentos, int Ordenes,
-    IReadOnlyList<string> Avisos, IReadOnlyList<DiferenciasPaciente> Diferencias, string? CopiaPrevia, bool Cancelado);
+    IReadOnlyList<AvisoImportacion> Avisos, IReadOnlyList<DiferenciasPaciente> Diferencias, string? CopiaPrevia, bool Cancelado,
+    int OrdenesYaRegistradas = 0);
+
+/// <summary>Qué tan importante es un aviso de la importación (para el color y el orden en que se muestra).</summary>
+public enum GravedadAviso { Informacion, Revisar, Problema }
+
+/// <summary>Un aviso de la importación, para mostrarlo agrupado por paciente y en palabras sencillas.</summary>
+public sealed record AvisoImportacion(string Paciente, string Mensaje, GravedadAviso Gravedad);
 
 /// <summary>
 /// Importa una carpeta con los documentos de los pacientes (con subcarpetas, en cualquier orden): reconoce cada PDF y Word
@@ -286,11 +293,11 @@ public sealed class ImportadorCarpeta(Entorno entorno)
         if (porHacer.Any(p => p.DocumentosNuevos > 0) && entorno.Documentos.ProbarEscritura() is { } motivo)
             throw new CarpetaSinEscrituraException(motivo);
         string? copia = porHacer.Count > 0 ? entorno.BaseDatos.CopiarAntesDeImportar() : null; // sin nada que guardar, no hace falta
-        var avisos = new List<string>();
+        var avisos = new List<AvisoImportacion>();
         var diferencias = new List<DiferenciasPaciente>();
-        int nuevos = 0, actualizados = 0, documentos = 0, ordenes = 0, hechos = 0;
+        int nuevos = 0, actualizados = 0, documentos = 0, ordenes = 0, ordenesYa = 0, hechos = 0;
         foreach (var p in analisis.Pacientes.Where(p => !p.SeImporta))
-            avisos.Add($"{p.Nombre}: se dejó para revisar, no se importó. {p.Duda}");
+            avisos.Add(new(p.Nombre, $"Se dejó para revisar y no se importó. {p.Duda}", GravedadAviso.Revisar));
         // Sin nada nuevo que guardar, sus datos distintos igual se ofrecen para revisar.
         foreach (var p in analisis.Pacientes.Where(p => !p.TieneCambios && p.Existente is not null && p.Diferencias.Count > 0))
             diferencias.Add(new DiferenciasPaciente(p.Existente!, p.Diferencias));
@@ -299,7 +306,7 @@ public sealed class ImportadorCarpeta(Entorno entorno)
         foreach (var p in porHacer)
         {
             if (ct.IsCancellationRequested)
-                return new ResumenImportacionCarpeta(nuevos, actualizados, documentos, ordenes, avisos, diferencias, copia, Cancelado: true);
+                return new ResumenImportacionCarpeta(nuevos, actualizados, documentos, ordenes, avisos, diferencias, copia, Cancelado: true, ordenesYa);
 
             var registro = entorno.Pacientes.Sincronizar(
                 p.DatosPaciente ?? Identificacion(p.Documento ?? new DocumentoIdentidad(p.Existente!.TipoDocumento, p.Numero)),
@@ -307,7 +314,7 @@ public sealed class ImportadorCarpeta(Entorno entorno)
             var paciente = registro.Paciente ?? p.Existente;
             if (paciente is null)
             {
-                avisos.Add($"{p.Nombre}: no se pudo registrar ({registro.Error}). No se importaron sus documentos.");
+                avisos.Add(new(p.Nombre, $"No se pudo registrar ({registro.Error}), así que sus documentos no se importaron.", GravedadAviso.Problema));
                 hechos += p.Documentos.Count;
                 continue;
             }
@@ -321,46 +328,46 @@ public sealed class ImportadorCarpeta(Entorno entorno)
                 {
                     long documentoId = Copiar(paciente, d, out bool copiado, out string? avisoHistoria);
                     if (copiado) documentos++;
-                    if (avisoHistoria is not null) avisos.Add($"{paciente.Nombre}: {avisoHistoria}");
+                    if (avisoHistoria is not null) avisos.Add(new(paciente.Nombre, avisoHistoria, GravedadAviso.Revisar));
                     if (d.Orden is not null && d.Datos.Orden is { } orden)
                     {
                         var r = entorno.Ordenes.Registrar(paciente.Id, orden, d.Datos.Mes, AutorCambio.Importacion, documentoId);
                         if (r.Estado == EstadoOrden.Registrada) ordenes++;
                         if (r.Reemplaza is { } anterior)
-                            avisos.Add($"{paciente.Nombre}: la orden {orden.NumeroOrden ?? "nueva"} («{d.RutaRelativa}») reemplaza a la orden " +
-                                       $"{anterior} de {FormatoFecha.MesAnio(d.Datos.Mes).ToLowerInvariant()}, que queda como historial.");
+                            avisos.Add(new(paciente.Nombre,
+                                $"La orden de cobro N.º {orden.NumeroOrden ?? "nueva"} reemplaza a la N.º {anterior} de " +
+                                $"{FormatoFecha.MesAnio(d.Datos.Mes).ToLowerInvariant()}; la anterior queda guardada en el historial.",
+                                GravedadAviso.Informacion));
+                        else if (r.Estado == EstadoOrden.Repetida && r.Mensaje.Contains("este mismo paciente"))
+                            ordenesYa++; // la misma orden en otro archivo o importada otra vez: ya estaba, no hay nada que hacer
                         else if (r.Estado == EstadoOrden.Repetida) avisos.Add(AvisoOrdenRepetida(paciente, d, r));
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    avisos.Add($"{paciente.Nombre}: no se pudo copiar «{d.RutaRelativa}»: {ex.Message}");
+                    avisos.Add(new(paciente.Nombre, $"No se pudo copiar «{Path.GetFileName(d.RutaRelativa)}»: {ex.Message}", GravedadAviso.Problema));
                 }
                 progreso?.Report((++hechos, total));
             }
         }
 
-        return new ResumenImportacionCarpeta(nuevos, actualizados, documentos, ordenes, avisos, diferencias, copia, Cancelado: false);
+        return new ResumenImportacionCarpeta(nuevos, actualizados, documentos, ordenes, avisos, diferencias, copia, Cancelado: false, ordenesYa);
     }
 
     /// <summary>
-    /// «Ana Pérez: «Diciembre\orden copia.pdf» (orden de cobro, leída como Enero 2027) trae la orden 2808-1, que ya se usó en
-    /// Diciembre 2026 para este mismo paciente…». Con el archivo y el mes leído se ve si es una copia o un mes mal leído.
+    /// El número de orden ya está registrado para otro paciente (o el mismo paciente en otro mes, si no fue la misma
+    /// orden): «La orden de cobro del archivo «…pdf» (de noviembre de 2026) trae la orden 2808-1, que ya se usó…».
     /// </summary>
-    public static string AvisoOrdenRepetida(Paciente paciente, DocumentoAImportar d, ResultadoOrden r)
+    public static AvisoImportacion AvisoOrdenRepetida(Paciente paciente, DocumentoAImportar d, ResultadoOrden r)
     {
-        string tipo = d.Datos.Clase == ClaseDocumento.OrdenCobro ? "orden de cobro" : "solicitud CUPS";
-        string mes = FormatoFecha.MesAnio(d.Datos.Mes) + (d.Datos.MesAproximado ? ", aproximado por la fecha del archivo" : "");
+        string tipo = d.Datos.Clase == ClaseDocumento.OrdenCobro ? "La orden de cobro" : "La solicitud CUPS";
         const string prefijo = "Orden repetida: la orden ";
         string detalle = r.Mensaje.StartsWith(prefijo, StringComparison.Ordinal)
-            ? "la orden " + r.Mensaje[prefijo.Length..].Replace(" ya se usó", ", que ya se usó")
+            ? "el número " + r.Mensaje[prefijo.Length..].Replace(" ya se usó", ", que ya se usó")
             : r.Mensaje;
-        bool mismoPaciente = r.Mensaje.Contains("este mismo paciente");
-        if (mismoPaciente) detalle = detalle.Replace(" Esa atención no se paga.", "");
-        return $"{paciente.Nombre}: «{d.RutaRelativa}» ({tipo}, leída como {mes}) trae {detalle}" +
-               (mismoPaciente
-                   ? " Si es la misma orden en otro archivo o el mes se leyó mal, no hay que hacer nada: quedó registrada una sola vez."
-                   : "");
+        return new AvisoImportacion(paciente.Nombre,
+            $"{tipo} del archivo «{Path.GetFileName(d.RutaRelativa)}» trae {detalle} Revisa que sea la orden correcta.",
+            GravedadAviso.Problema);
     }
 
     /// <summary>Copia el documento al expediente con el nombre de la app y lo registra. Si ya estaba, devuelve el registrado.</summary>
@@ -379,7 +386,7 @@ public sealed class ImportadorCarpeta(Entorno entorno)
         {
             var tipo = TipoHistoria.ReconocerArchivo(d.RutaPdf ?? d.Rutas[0], d.RutaRelativa);
             historia = tipo.Sigla;
-            avisoHistoria = tipo.Aviso(d.RutaRelativa);
+            avisoHistoria = tipo.Aviso(Path.GetFileName(d.RutaRelativa));
         }
         var relativas = entorno.Documentos.CopiarAlExpediente(d.Rutas, paciente, CarpetaDocumentos.Subcarpeta(d.Datos.Clase, mes),
             entorno.Nombres.Nombre(d.Datos.Clase, paciente, mes, d.Datos.Fecha, historia));

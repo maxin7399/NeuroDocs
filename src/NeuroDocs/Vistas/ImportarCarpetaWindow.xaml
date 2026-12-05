@@ -66,14 +66,34 @@
                         <TextBlock x:Name="ResumenTitulo" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         <TextBlock x:Name="ResumenText" Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap"
                                    Margin="0,4,0,0"/>
-                        <ItemsControl x:Name="AvisosLista" Margin="0,6,0,0">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource AvisoErrorIconoBrush}"
-                                               Margin="0,2,0,0"/>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <!-- Tras importar: lo que conviene mirar, agrupado por paciente; primero lo importante -->
+                        <TextBlock x:Name="AvisosTitulo" Text="Para revisar" FontWeight="SemiBold" Margin="0,12,0,4" Visibility="Collapsed"/>
+                        <ScrollViewer x:Name="AvisosScroll" MaxHeight="260" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"
+                                      ScrollViewer.CanContentScroll="False">
+                            <ItemsControl x:Name="AvisosLista">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{Binding Fondo}" CornerRadius="10" Padding="12,8" Margin="0,0,0,6">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource IconoStyle}" FontSize="14"
+                                                           Text="{Binding Glifo}" Foreground="{Binding Icono}" Margin="0,2,10,0"
+                                                           VerticalAlignment="Top"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Paciente}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <ItemsControl ItemsSource="{Binding Lineas}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                         <!-- Tras importar: pacientes con datos distintos, para decidir uno por uno, todos seguidos o por dato -->
                         <WrapPanel x:Name="RevisionAcciones" Margin="0,10,0,0" Visibility="Collapsed">
                             <Button Margin="0,0,10,4" Click="RevisarTodos_Click"
