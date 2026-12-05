@@ -150,7 +150,9 @@
 
                     <WrapPanel Margin="0,16,0,0">
                         <Button x:Name="CopiaAhoraButton" Content="Hacer copia ahora" Margin="0,0,8,6" Click="CopiaAhoraButton_Click"/>
-                        <Button x:Name="RestaurarButton" Content="Restaurar una copia…" Margin="0,0,0,6" Click="RestaurarButton_Click"/>
+                        <Button x:Name="RestaurarButton" Content="Restaurar una copia…" Margin="0,0,8,6" Click="RestaurarButton_Click"/>
+                        <Button x:Name="VaciarBaseButton" Content="Empezar con la base vacía…" Margin="0,0,0,6" Click="VaciarBaseButton_Click"
+                                ToolTip="Borra pacientes, citas, órdenes y documentos para importar todo de nuevo"/>
                     </WrapPanel>
                     <TextBlock x:Name="CopiasEstadoText" Style="{StaticResource TextoSecundarioStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                 </StackPanel>

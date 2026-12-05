@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using NeuroDocs.Vistas;
+using Microsoft.Data.Sqlite;
 using Microsoft.Win32;
 using NeuroDocs.Datos;
 using NeuroDocs.Services;
@@ -168,6 +169,7 @@ public partial class ConfiguracionWindow : Window
             CambiarCarpetaButton.IsEnabled = false;
             CopiaAhoraButton.IsEnabled = false;
             RestaurarButton.IsEnabled = false;
+            VaciarBaseButton.IsEnabled = false;
             GuardarButton.IsEnabled = false;
             PruebaNotaText.Visibility = Visibility.Visible;
         }
@@ -244,6 +246,54 @@ public partial class ConfiguracionWindow : Window
 
         Dialogo.Mostrar($"Copia restaurada. La base anterior quedó guardada en:\n{resultado.CopiaPrevia}\n\nNeuroDocs se reiniciará.",
                         "Restaurar", MessageBoxButton.OK, MessageBoxImage.Information);
+        if (Environment.ProcessPath is { } exe) Process.Start(exe);
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>
+    /// Deja la base vacía para volver a importar desde cero (sin copia aparte: es para cuando todavía no hay trabajo
+    /// real). La carpeta de documentos va a la Papelera, para que la importación nueva no choque con los archivos
+    /// viejos. Se conservan los parámetros del cobro y de los nombres, y todo lo de configuracion.json.
+    /// </summary>
+    private void VaciarBaseButton_Click(object sender, RoutedEventArgs e)
+    {
+        var vaciado = new VaciadoBase(_entornoReal.BaseDatos);
+        var resumen = vaciado.Contar();
+        string raiz = _entornoReal.Documentos.Raiz;
+        bool hayCarpeta = Directory.Exists(raiz) && Directory.EnumerateFileSystemEntries(raiz).Any();
+        if (resumen.Vacia && !hayCarpeta)
+        {
+            Dialogo.Mostrar("La base ya está vacía: no hay nada que borrar.", "Empezar con la base vacía",
+                            MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        string mensaje = "Se borra de la base: " + resumen.Texto() +
+                         " También los meses (congelado, copago…), las altas, las importaciones del calendario y el historial de cambios." +
+                         (hayCarpeta ? $"\n\nLa carpeta de documentos ({raiz}) se manda a la Papelera de reciclaje." : "") +
+                         "\n\nSe conservan la contraseña, la clave de Gemini, el seguimiento y cobro y los nombres de archivo." +
+                         " No se guarda copia de la base. NeuroDocs se reiniciará.";
+        if (!Vistas.ConfirmacionContrasena.Pedir("Empezar con la base vacía", mensaje, "Vaciar la base", peligro: true, out _,
+                "Esto no se puede deshacer desde la app.", Vistas.ConfirmacionContrasena.Nota.Peligro))
+            return;
+
+        if (hayCarpeta && Papelera.EnviarCarpeta(raiz) is { } error)
+        {
+            Dialogo.Mostrar(error + "\n\nNo se borró nada.", "Empezar con la base vacía", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        try
+        {
+            vaciado.Vaciar();
+        }
+        catch (Exception ex) when (ex is SqliteException or IOException or InvalidOperationException)
+        {
+            Dialogo.Mostrar("No se pudo vaciar la base: " + ex.Message, "Empezar con la base vacía", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        Dialogo.Mostrar("La base quedó vacía. NeuroDocs se reiniciará; después usa «Importar» en Pacientes.",
+                        "Empezar con la base vacía", MessageBoxButton.OK, MessageBoxImage.Information);
         if (Environment.ProcessPath is { } exe) Process.Start(exe);
         Application.Current.Shutdown();
     }
