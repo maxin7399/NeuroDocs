@@ -169,7 +169,11 @@ public partial class ListadosWindow : Window
         return new DataGridTemplateColumn
         {
             Header = "",
-            Width = DataGridLength.SizeToCells,
+            // Ancho fijo: «SizeToCells» se medía con las primeras filas dibujadas y, con grupos o al desplazarse,
+            // la columna quedaba más angosta que el botón («Ver fi…»).
+            Width = 112,
+            MinWidth = 112,
+            CanUserResize = false,
             CellTemplate = new DataTemplate { VisualTree = boton },
         };
     }
