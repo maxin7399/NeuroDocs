@@ -423,10 +423,11 @@ public partial class SeguimientoVista : UserControl
         DetalleNombre.Text = p.Nombre;
         DetalleDocumento.Text = p.Documento;
         DetalleEtiquetas.Children.Clear();
-        foreach (var t in new[] { r.PrimerMes ? "Primer mes" : null, p.Ciclo is { Egreso: true } ? "Egreso" : null, p.Modalidad is { } m ? TextoUtil.MayusculaInicial(m) : null,
-                                  p.Exento ? "Exento" : $"Copago {p.TipoCopago} %" })
+        foreach (var (t, estilo) in new[] { (r.PrimerMes ? "Primer mes" : null, "EtiquetaInfoStyle"), (p.Ciclo is { Egreso: true } ? "Egreso" : null, "EtiquetaInfoStyle"),
+                                            (p.Modalidad is { } m ? TextoUtil.MayusculaInicial(m) : null, "EtiquetaInfoStyle"),
+                                            (p.Exento ? "Exento" : $"Copago {p.TipoCopago} %", "EtiquetaDineroStyle") })
             if (t is not null)
-                DetalleEtiquetas.Children.Add(new Border { Style = (Style)FindResource("EtiquetaStyle"), Child = new TextBlock { Text = t, FontSize = 12 } });
+                DetalleEtiquetas.Children.Add(new Border { Style = (Style)FindResource(estilo), Child = new TextBlock { Text = t, FontSize = 12 } });
 
         EstadoText.Text = r.Estado;
         ValorText.Text = r.SeCobra
@@ -492,6 +493,9 @@ public partial class SeguimientoVista : UserControl
         string mesVisto = FormatoFecha.MesAnio(_mes).ToLower(Colombia);
         OrdenAvisoBorder.Visibility = Visibility.Collapsed;
         CopiarOrdenButton.Visibility = p.Orden?.Numero is null ? Visibility.Collapsed : Visibility.Visible;
+        OrdenArribaPanel.Visibility = CopiarOrdenButton.Visibility;
+        OrdenArribaText.Text = p.Orden?.Numero is { } numero
+            ? $"{(p.Orden.Tipo == "COBRO" ? "Orden" : "CUPS")} {numero}" : "";
         if (p.Orden is { } o)
         {
             string expedida = o.Expedicion is { } f ? $", expedida el {f:dd/MM/yyyy}" : "";

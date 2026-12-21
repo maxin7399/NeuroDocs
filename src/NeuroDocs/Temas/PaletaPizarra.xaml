@@ -1,0 +1,97 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+    <!-- Pizarra: grises azulados, barra azul marino y acento azul. Sin brillos.
+         Mismos nombres de recurso que PaletaLavanda.xaml (el código los busca por nombre). -->
+
+    <Color x:Key="AcentoColor">#2B66AD</Color>
+    <Color x:Key="BrilloColor">#2B66AD</Color>
+    <Color x:Key="SombraColor">#1A2638</Color>
+
+    <!-- Forma y efectos -->
+    <CornerRadius x:Key="RadioTarjeta">10</CornerRadius>
+    <DropShadowEffect x:Key="BrilloSuave" Color="#1A2638" BlurRadius="10" ShadowDepth="1" Direction="270" Opacity="0.06"/>
+    <DropShadowEffect x:Key="BrilloBoton" Color="#1A2638" BlurRadius="0" ShadowDepth="0" Opacity="0"/>
+    <sys:Double x:Key="OpacidadSombraBarra">0.14</sys:Double>
+    <sys:Double x:Key="OpacidadBrilloLogo">0</sys:Double>
+    <sys:Double x:Key="OpacidadBrilloPunto">0</sys:Double>
+
+    <!-- Superficies -->
+    <SolidColorBrush x:Key="FondoVentanaBrush" Color="#EBF0F7"/>
+    <SolidColorBrush x:Key="FondoTarjetaBrush" Color="#FDFDFE"/>
+    <SolidColorBrush x:Key="FondoSuaveBrush" Color="#F2F5FA"/>
+    <SolidColorBrush x:Key="FondoHoverBrush" Color="#E6EDF7"/>
+    <SolidColorBrush x:Key="FondoBotonBrush" Color="#F5F8FC"/>
+    <SolidColorBrush x:Key="BordeTarjetaBrush" Color="#D2DCEA"/>
+
+    <!-- Texto -->
+    <SolidColorBrush x:Key="TextoPrincipalBrush" Color="#1A2638"/>
+    <SolidColorBrush x:Key="TextoSecundarioBrush" Color="#55657C"/>
+    <SolidColorBrush x:Key="EnlaceBrush" Color="#2560A3"/>
+
+    <!-- Acento -->
+    <SolidColorBrush x:Key="AcentoBrush" Color="#2B66AD"/>
+    <SolidColorBrush x:Key="AcentoHoverBrush" Color="#245A99"/>
+    <SolidColorBrush x:Key="AcentoSuaveBrush" Color="#E2ECF9"/>
+    <SolidColorBrush x:Key="BotonDeshabilitadoBrush" Color="#DCE3EC"/>
+    <SolidColorBrush x:Key="ExitoBrush" Color="#3F8463"/>
+
+    <!-- Barra superior y menú lateral -->
+    <SolidColorBrush x:Key="BarraFondoBrush" Color="#24395A"/>
+    <SolidColorBrush x:Key="BarraTextoBrush" Color="#F2F6FB"/>
+    <SolidColorBrush x:Key="BarraTextoSuaveBrush" Color="#B9C7DB"/>
+    <SolidColorBrush x:Key="BarraHoverBrush" Color="#1FFFFFFF"/>
+    <SolidColorBrush x:Key="BarraSegmentoBrush" Color="#26FFFFFF"/>
+    <SolidColorBrush x:Key="BarraSeleccionTextoBrush" Color="#1A2638"/>
+
+    <!-- Pasos -->
+    <SolidColorBrush x:Key="PasoFondoBrush" Color="#EFF3F9"/>
+    <SolidColorBrush x:Key="PasoActivoFondoBrush" Color="#E2ECF9"/>
+
+    <!-- Columnas: Conservados (azul), Alterados (ocre), Informe -->
+    <SolidColorBrush x:Key="ConservadosFondoBrush" Color="#E3EDFA"/>
+    <SolidColorBrush x:Key="ConservadosBordeBrush" Color="#BFD3EE"/>
+    <SolidColorBrush x:Key="ConservadosPuntoBrush" Color="#2B66AD"/>
+    <SolidColorBrush x:Key="AlteradosFondoBrush" Color="#F7ECDD"/>
+    <SolidColorBrush x:Key="AlteradosBordeBrush" Color="#E9CFA9"/>
+    <SolidColorBrush x:Key="AlteradosPuntoBrush" Color="#B0731F"/>
+    <SolidColorBrush x:Key="InformeFondoBrush" Color="#EAEFF6"/>
+    <SolidColorBrush x:Key="InformeBordeBrush" Color="#CED8E6"/>
+    <SolidColorBrush x:Key="InformePuntoBrush" Color="#55657C"/>
+
+    <!-- Etiquetas: información (modalidad, primer mes…) en azul; dinero (copago, exento) en ocre -->
+    <SolidColorBrush x:Key="EtiquetaInfoFondoBrush" Color="#E2ECF9"/>
+    <SolidColorBrush x:Key="EtiquetaInfoBordeBrush" Color="#C9DAF1"/>
+    <SolidColorBrush x:Key="EtiquetaInfoTextoBrush" Color="#1F5596"/>
+    <SolidColorBrush x:Key="EtiquetaDineroFondoBrush" Color="#F6EBDC"/>
+    <SolidColorBrush x:Key="EtiquetaDineroBordeBrush" Color="#EBD5B5"/>
+    <SolidColorBrush x:Key="EtiquetaDineroTextoBrush" Color="#875316"/>
+
+    <!-- Barra de avisos -->
+    <SolidColorBrush x:Key="AvisoInfoFondoBrush" Color="#E2ECF9"/>
+    <SolidColorBrush x:Key="AvisoInfoIconoBrush" Color="#2560A3"/>
+    <SolidColorBrush x:Key="AvisoExitoFondoBrush" Color="#E1F0E8"/>
+    <SolidColorBrush x:Key="AvisoExitoIconoBrush" Color="#2F7650"/>
+    <SolidColorBrush x:Key="AvisoAdvertenciaFondoBrush" Color="#F9EED8"/>
+    <SolidColorBrush x:Key="AvisoAdvertenciaIconoBrush" Color="#875316"/>
+    <SolidColorBrush x:Key="AvisoErrorFondoBrush" Color="#F8E2E0"/>
+    <SolidColorBrush x:Key="AvisoErrorIconoBrush" Color="#A63A33"/>
+    <SolidColorBrush x:Key="PruebaFondoBrush" Color="#E9C46A"/>
+    <SolidColorBrush x:Key="PruebaTextoBrush" Color="#3F2A00"/>
+
+    <!-- Acento del tema Fluent (casillas, combos, foco de los cuadros de texto) -->
+    <Color x:Key="SystemAccentColor">#2B66AD</Color>
+    <Color x:Key="SystemAccentColorLight1">#4079BC</Color>
+    <Color x:Key="SystemAccentColorLight2">#6493CB</Color>
+    <Color x:Key="SystemAccentColorLight3">#A6C2E4</Color>
+    <Color x:Key="SystemAccentColorDark1">#245A99</Color>
+    <Color x:Key="SystemAccentColorDark2">#1E4C82</Color>
+    <Color x:Key="SystemAccentColorDark3">#173B66</Color>
+    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#2B66AD"/>
+    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#E62B66AD"/>
+    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#CC2B66AD"/>
+    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#1E4C82"/>
+    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#173B66"/>
+    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#245A99"/>
+</ResourceDictionary>

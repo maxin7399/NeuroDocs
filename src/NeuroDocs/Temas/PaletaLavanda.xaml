@@ -1,11 +1,22 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
-    <!-- Lavanda neón: claro, morado, sin blanco puro. Todos los colores de la app salen de aquí. -->
+    <!-- Lavanda neón: claro, morado, sin blanco puro. Todos los colores de la app salen de una paleta
+         como esta (Temas/Paleta*.xaml, elegida en Configuración); todas usan los mismos nombres. -->
 
     <!-- Colores base (para brillos y animaciones) -->
     <Color x:Key="AcentoColor">#9B3FD9</Color>
     <Color x:Key="BrilloColor">#B86CFF</Color>
+    <Color x:Key="SombraColor">#9B3FD9</Color>
+
+    <!-- Forma y efectos (los otros temas no tienen brillo) -->
+    <CornerRadius x:Key="RadioTarjeta">16</CornerRadius>
+    <DropShadowEffect x:Key="BrilloSuave" Color="#9B3FD9" BlurRadius="26" ShadowDepth="0" Opacity="0.22"/>
+    <DropShadowEffect x:Key="BrilloBoton" Color="#9B3FD9" BlurRadius="18" ShadowDepth="0" Opacity="0.55"/>
+    <sys:Double x:Key="OpacidadSombraBarra">0.45</sys:Double>
+    <sys:Double x:Key="OpacidadBrilloLogo">0.7</sys:Double>
+    <sys:Double x:Key="OpacidadBrilloPunto">0.9</sys:Double>
 
     <!-- Superficies -->
     <SolidColorBrush x:Key="FondoVentanaBrush" Color="#E6DFF3"/>
@@ -33,6 +44,8 @@
     <SolidColorBrush x:Key="BarraTextoSuaveBrush" Color="#E3D3F7"/>
     <SolidColorBrush x:Key="BarraHoverBrush" Color="#26FFFFFF"/>
     <SolidColorBrush x:Key="BarraSegmentoBrush" Color="#2EFFFFFF"/>
+    <!-- Texto de la opción marcada en la barra (sobre BarraTextoBrush) -->
+    <SolidColorBrush x:Key="BarraSeleccionTextoBrush" Color="#26193A"/>
 
     <!-- Pasos -->
     <SolidColorBrush x:Key="PasoFondoBrush" Color="#EFE8F8"/>
@@ -48,6 +61,14 @@
     <SolidColorBrush x:Key="InformeFondoBrush" Color="#E6DCF4"/>
     <SolidColorBrush x:Key="InformeBordeBrush" Color="#D0BDE9"/>
     <SolidColorBrush x:Key="InformePuntoBrush" Color="#9B3FD9"/>
+
+    <!-- Etiquetas: en la lavanda, información y dinero se ven como una etiqueta normal -->
+    <SolidColorBrush x:Key="EtiquetaInfoFondoBrush" Color="#F6F2FB"/>
+    <SolidColorBrush x:Key="EtiquetaInfoBordeBrush" Color="#D3C6E8"/>
+    <SolidColorBrush x:Key="EtiquetaInfoTextoBrush" Color="#26193A"/>
+    <SolidColorBrush x:Key="EtiquetaDineroFondoBrush" Color="#F6F2FB"/>
+    <SolidColorBrush x:Key="EtiquetaDineroBordeBrush" Color="#D3C6E8"/>
+    <SolidColorBrush x:Key="EtiquetaDineroTextoBrush" Color="#26193A"/>
 
     <!-- Barra de avisos -->
     <SolidColorBrush x:Key="AvisoInfoFondoBrush" Color="#E6DCF6"/>

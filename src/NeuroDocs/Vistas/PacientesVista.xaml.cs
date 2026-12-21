@@ -182,19 +182,19 @@ public partial class PacientesVista : UserControl
     private void LlenarEtiquetas(Paciente p)
     {
         FichaEtiquetas.Children.Clear();
-        foreach (string? texto in new[]
+        foreach (var (texto, estilo) in new (string?, string)[]
                  {
-                     $"{p.TipoDocumento} {p.Documento}",
-                     Capitalizar(p[ColumnasPaciente.Modalidad]),
-                     p[ColumnasPaciente.TipoCopago] is { } c ? DescribirCopago(c) : null,
-                     p[ColumnasPaciente.Cie10] is { } cie ? $"CIE-10 {cie}" : null,
-                     p[ColumnasPaciente.FranjaHoraria],
+                     ($"{p.TipoDocumento} {p.Documento}", "EtiquetaStyle"),
+                     (Capitalizar(p[ColumnasPaciente.Modalidad]), "EtiquetaInfoStyle"),
+                     (p[ColumnasPaciente.TipoCopago] is { } c ? DescribirCopago(c) : null, "EtiquetaDineroStyle"),
+                     (p[ColumnasPaciente.Cie10] is { } cie ? $"CIE-10 {cie}" : null, "EtiquetaStyle"),
+                     (p[ColumnasPaciente.FranjaHoraria], "EtiquetaInfoStyle"),
                  })
         {
             if (string.IsNullOrWhiteSpace(texto)) continue;
             FichaEtiquetas.Children.Add(new Border
             {
-                Style = (Style)FindResource("EtiquetaStyle"),
+                Style = (Style)FindResource(estilo),
                 Margin = new Thickness(0, 0, 6, 4),
                 Child = new TextBlock { Text = texto, FontSize = 11.5 },
             });

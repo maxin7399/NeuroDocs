@@ -34,6 +34,9 @@ public sealed class AjustesUsuario
     /// <summary>Seguimiento: el dinero (total a cobrar, valor de las sesiones, copagos) se muestra como «$ •••».</summary>
     public bool OcultarDinero { get; set; }
 
+    /// <summary>Tema de colores (<see cref="NeuroDocs.Temas.Tema"/>): Lavanda, Pizarra, Salvia o Grafito. Sin valor = Lavanda.</summary>
+    public string? Tema { get; set; }
+
     [JsonIgnore]
     public bool TieneApiKey => !string.IsNullOrEmpty(ApiKeyCifrada);
 

@@ -30,8 +30,8 @@
     </Window.Resources>
 
     <Grid>
-        <!-- Manchas de luz del fondo (violeta arriba a la derecha, azul abajo a la izquierda) -->
-        <Rectangle IsHitTestVisible="False">
+        <!-- Manchas de luz del fondo (violeta arriba a la derecha, azul abajo a la izquierda); solo en la lavanda -->
+        <Rectangle x:Name="ManchaArriba" IsHitTestVisible="False">
             <Rectangle.Fill>
                 <RadialGradientBrush Center="0.92,-0.05" GradientOrigin="0.92,-0.05" RadiusX="0.5" RadiusY="0.55">
                     <GradientStop Color="#55C77DFF" Offset="0"/>
@@ -39,7 +39,7 @@
                 </RadialGradientBrush>
             </Rectangle.Fill>
         </Rectangle>
-        <Rectangle IsHitTestVisible="False">
+        <Rectangle x:Name="ManchaAbajo" IsHitTestVisible="False">
             <Rectangle.Fill>
                 <RadialGradientBrush Center="-0.05,1.08" GradientOrigin="-0.05,1.08" RadiusX="0.45" RadiusY="0.55">
                     <GradientStop Color="#447FD4FF" Offset="0"/>
@@ -59,8 +59,8 @@
             <Grid Grid.Row="0" x:Name="BarraGrid">
                 <Border Background="{StaticResource BarraFondoBrush}">
                     <Border.Effect>
-                        <DropShadowEffect Color="{StaticResource AcentoColor}" BlurRadius="20" ShadowDepth="3"
-                                          Direction="270" Opacity="0.45"/>
+                        <DropShadowEffect Color="{StaticResource SombraColor}" BlurRadius="20" ShadowDepth="3"
+                                          Direction="270" Opacity="{StaticResource OpacidadSombraBarra}"/>
                     </Border.Effect>
                 </Border>
                 <DockPanel Margin="24,12" LastChildFill="False">
@@ -68,7 +68,7 @@
                     <Border x:Name="BarraLogo" DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="10"
                             Background="{StaticResource BarraTextoBrush}" VerticalAlignment="Center">
                         <Border.Effect>
-                            <DropShadowEffect Color="White" BlurRadius="14" ShadowDepth="0" Opacity="0.7"/>
+                            <DropShadowEffect Color="White" BlurRadius="14" ShadowDepth="0" Opacity="{StaticResource OpacidadBrilloLogo}"/>
                         </Border.Effect>
                         <Viewbox Width="24" Height="24">
                             <Canvas Width="88" Height="98">
@@ -614,7 +614,7 @@
         <!-- ───── Bloqueo: pide la contraseña al abrir, al pulsar "Bloquear" y tras un rato sin uso.
              Tapa toda la ventana sin borrar nada de lo cargado. ───── -->
         <Grid x:Name="BloqueoOverlay" Background="{StaticResource FondoVentanaBrush}">
-            <Rectangle IsHitTestVisible="False">
+            <Rectangle x:Name="ManchaBloqueo" IsHitTestVisible="False">
                 <Rectangle.Fill>
                     <RadialGradientBrush Center="0.5,0.42" GradientOrigin="0.5,0.42" RadiusX="0.45" RadiusY="0.6">
                         <GradientStop Color="#40C77DFF" Offset="0"/>
@@ -630,7 +630,7 @@
                     <Border x:Name="BloqueoLogo" Width="72" Height="72" CornerRadius="20" HorizontalAlignment="Center"
                             Background="{StaticResource BarraFondoBrush}">
                         <Border.Effect>
-                            <DropShadowEffect Color="{StaticResource BrilloColor}" BlurRadius="24" ShadowDepth="0" Opacity="0.7"/>
+                            <DropShadowEffect Color="{StaticResource BrilloColor}" BlurRadius="24" ShadowDepth="0" Opacity="{StaticResource OpacidadBrilloLogo}"/>
                         </Border.Effect>
                         <Viewbox Width="46" Height="46">
                             <Canvas Width="74" Height="86">
@@ -685,7 +685,7 @@
                 </Border.RenderTransform>
                 <Border.Effect>
                     <DropShadowEffect x:Name="IntroBrillo" Color="{StaticResource BrilloColor}" BlurRadius="0"
-                                      ShadowDepth="0" Opacity="0.9"/>
+                                      ShadowDepth="0" Opacity="{StaticResource OpacidadBrilloPunto}"/>
                 </Border.Effect>
                 <!-- La N de nodos del ícono, versión grande con agujeros -->
                 <Viewbox Width="62" Height="62">

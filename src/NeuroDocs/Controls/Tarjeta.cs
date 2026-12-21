@@ -3,11 +3,12 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using NeuroDocs.Temas;
 
 namespace NeuroDocs.Controls;
 
 /// <summary>
-/// Panel con borde suave y brillo morado; una luz tenue sigue al mouse por encima del contenido.
+/// Panel con borde suave y brillo (en la lavanda, una luz tenue sigue al mouse por encima del contenido).
 /// El estilo (plantilla) está en App.xaml.
 /// </summary>
 public class Tarjeta : ContentControl
@@ -18,6 +19,7 @@ public class Tarjeta : ContentControl
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        if (!Tema.ConBrillo) return; // los temas sobrios no llevan la luz que sigue al mouse
         _luz = GetTemplateChild("PART_Luz") as Border;
         _brochaLuz = _luz?.Background as RadialGradientBrush;
         if (_brochaLuz is { IsFrozen: true }) _luz!.Background = _brochaLuz = _brochaLuz.Clone();

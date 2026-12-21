@@ -122,7 +122,7 @@ public partial class MainWindow
         var acento = Recurso("AcentoBrush");
         paso.Background = Recurso(estado == EstadoPaso.Pendiente ? "PasoFondoBrush" : "PasoActivoFondoBrush");
         paso.BorderBrush = estado == EstadoPaso.Pendiente ? Recurso("BordeTarjetaBrush") : acento;
-        paso.Effect = estado == EstadoPaso.Pendiente ? null
+        paso.Effect = estado == EstadoPaso.Pendiente || !Temas.Tema.ConBrillo ? null
             : new DropShadowEffect { Color = (Color)FindResource("AcentoColor"), BlurRadius = 14, ShadowDepth = 0, Opacity = 0.35 };
 
         circulo.BorderBrush = estado == EstadoPaso.Pendiente ? Recurso("TextoSecundarioBrush") : acento;

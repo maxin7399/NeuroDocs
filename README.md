@@ -15,6 +15,8 @@ A partir del examen del paciente (historia clínica ECC, AD4 o AD5) y la orden e
 - **Avisos de revisión**: documento equivocado, documentos que no coinciden, tiempo de terapia por defecto (editable en el mismo aviso) y sugerencias de la IA por revisar.
 - **Contraseña de acceso**: se crea la primera vez y se pide al abrir la app, al pulsar **Bloquear** (o `Ctrl+L`) y tras un tiempo sin uso (15 minutos por defecto, configurable).
 - **Edición antes de generar**: las listas y los textos sugeridos siempre se pueden corregir a mano.
+- **Pacientes y seguimiento**: base de pacientes con su ficha, órdenes, citas y documentos; seguimiento mensual de asistencias y cobro a partir del calendario.
+- **Temas**: Pizarra (predeterminado), Salvia, Grafito (oscuro) y Lavanda, en **Configuración → Apariencia**.
 
 ## Requisitos
 
@@ -75,21 +77,25 @@ tests/NeuroDocs.Tests/   Pruebas de los parsers y las reglas (xUnit)
 
 Las capturas usan una paciente ficticia (Laura Pérez).
 
-**Plan de rehabilitación:** documentos del paciente, funciones sugeridas por la IA y generación del plan.
+**Pacientes:** ficha del paciente con sus datos, órdenes, citas y documentos.
+
+![Ficha de un paciente](docs/capturas/pacientes.png)
+
+**Seguimiento:** citas del mes, asistencias, orden de cobro y sesiones que se cobran.
+
+![Seguimiento del mes](docs/capturas/seguimiento.png)
+
+**Plan de rehabilitación:** documentos del paciente, funciones conservadas y alteradas y generación del plan.
 
 ![Pantalla del plan de rehabilitación](docs/capturas/principal.png)
-
-**Informe de evolución:** evoluciones del profesional, tipo de informe y texto redactado por la IA.
-
-![Pantalla del informe de evolución](docs/capturas/informe.png)
 
 **Datos extraídos:** vista previa de la información leída del examen y la orden.
 
 ![Ventana con los datos extraídos del paciente](docs/capturas/datos.png)
 
-**Plan generado:** el PDF (y el Word, si se marca) se guarda con el nombre del paciente, el tipo de documento y el mes, listo para abrir.
+**Informe de evolución:** evoluciones del profesional, tipo de informe, condición actual y plan actual.
 
-![Aviso de plan generado en PDF](docs/capturas/plan-generado.png)
+![Pantalla del informe de evolución](docs/capturas/informe.png)
 
 ## Privacidad
 

@@ -18,6 +18,9 @@ public partial class ConfiguracionWindow : Window
     private readonly Entorno _entornoReal;  // copias, restauración y traspaso siempre son del real
     private string? _carpetaCopias;
 
+    /// <summary>Se guardó un tema distinto del que está en uso: se verá al reiniciar.</summary>
+    public bool TemaCambiado { get; private set; }
+
     public ConfiguracionWindow(Entorno entorno, Entorno entornoReal)
     {
         InitializeComponent();
@@ -41,6 +44,9 @@ public partial class ConfiguracionWindow : Window
         MinutosBloqueoCombo.ItemsSource = opciones.OrderBy(o => o.Minutos == 0 ? int.MaxValue : o.Minutos)
                                                   .Select(o => new { o.Minutos, o.Texto }).ToList();
         MinutosBloqueoCombo.SelectedValue = actuales;
+
+        TemaCombo.ItemsSource = Temas.Tema.Opciones;
+        TemaCombo.SelectedValue = Temas.Tema.Normalizar(_ajustes.Tema);
 
         InicializarDocumentosYCopias();
         InicializarParametros();
@@ -425,6 +431,7 @@ public partial class ConfiguracionWindow : Window
         }
         _ajustes.Modelo = ModeloIngresado;
         if (MinutosBloqueoCombo.SelectedValue is int minutos) _ajustes.MinutosBloqueo = minutos;
+        if (TemaCombo.SelectedValue is string tema) _ajustes.Tema = tema;
 
         var copias = CopiasElegidas;
         _ajustes.CopiasCarpeta = copias.Carpeta;
@@ -437,6 +444,7 @@ public partial class ConfiguracionWindow : Window
         try
         {
             _ajustes.Guardar();
+            TemaCambiado = Temas.Tema.Normalizar(_ajustes.Tema) != Temas.Tema.Actual;
             DialogResult = true; // cierra la ventana
         }
         catch (IOException ex)

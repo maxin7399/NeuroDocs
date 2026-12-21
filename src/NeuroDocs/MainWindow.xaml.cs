@@ -42,6 +42,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        if (!Temas.Tema.ConBrillo)
+            ManchaArriba.Visibility = ManchaAbajo.Visibility = ManchaBloqueo.Visibility = Visibility.Collapsed;
         VersionText.Text = $"v{InfoAplicacion.Version}";
         VersionText.ToolTip = InfoAplicacion.VersionCompleta;
         InicializarEmisionPlan();
@@ -660,9 +662,25 @@ public partial class MainWindow : Window
 
     private void ConfiguracionButton_Click(object sender, RoutedEventArgs e)
     {
-        new ConfiguracionWindow(_entorno, _entornoReal ?? _entorno) { Owner = this }.ShowDialog();
+        var configuracion = new ConfiguracionWindow(_entorno, _entornoReal ?? _entorno) { Owner = this };
+        configuracion.ShowDialog();
         RecargarAjustesBloqueo();
         RecargarEntornoReal();
+        if (configuracion.TemaCambiado) OfrecerReinicioPorTema();
+    }
+
+    /// <summary>Los colores se cargan al abrir la app: para ver el tema nuevo hay que reiniciarla.</summary>
+    private void OfrecerReinicioPorTema()
+    {
+        if (Dialogo.Mostrar("El tema nuevo se verá al reiniciar NeuroDocs.\n\n¿Reiniciar ahora?", "Tema de colores",
+                            MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+        // Cerrar como siempre (pregunta si hay cambios sin guardar); si se cancela, no se reinicia.
+        bool cerrada = false;
+        Closed += (_, _) => cerrada = true;
+        Close();
+        if (cerrada && Environment.ProcessPath is { } exe)
+            System.Diagnostics.Process.Start(exe);
     }
     private void LimpiarButton_Click(object sender, RoutedEventArgs e)
     {
