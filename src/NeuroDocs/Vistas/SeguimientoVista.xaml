@@ -227,6 +227,16 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
+                            <WrapPanel x:Name="OrdenArribaPanel" Margin="0,2,0,0">
+                                <TextBlock x:Name="OrdenArribaText" Style="{StaticResource TextoSecundarioStyle}" VerticalAlignment="Center"/>
+                                <Button Style="{StaticResource BotonEnlaceStyle}" Click="CopiarOrden_Click" Margin="6,0,0,0"
+                                        ToolTip="Copiar el número de la orden del mes" AutomationProperties.Name="Copiar el número de la orden">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource IconoStyle}" FontSize="12" Text="&#xE8C8;" Margin="0,0,4,0"/>
+                                        <TextBlock Text="Copiar orden" FontSize="12"/>
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
                             <WrapPanel x:Name="DetalleEtiquetas" Margin="0,6,0,0"/>
 
                             <Border x:Name="EstadoBorder" CornerRadius="12" Padding="12,8" Margin="0,12,0,0" Background="{StaticResource FondoBotonBrush}"
